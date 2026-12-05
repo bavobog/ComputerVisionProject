@@ -1,22 +1,13 @@
 #include "code/FeatureExtractor.h"
 #include "code/ImlsMatcher.h"
 #include "code/MapManager.h"
+#include "code/test/check.h"
 
 #include <cmath>
 #include <iostream>
 #include <vector>
 
 namespace {
-
-int g_failures = 0;
-
-#define CHECK(cond)                                                                      \
-    do {                                                                                 \
-        if (!(cond)) {                                                                   \
-            std::cerr << __FILE__ << ":" << __LINE__ << ": FAIL: " #cond << std::endl;   \
-            ++g_failures;                                                                \
-        }                                                                                \
-    } while (0)
 
 void addPlanePoints(
     std::vector<Point3D>& pts,
