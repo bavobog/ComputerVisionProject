@@ -845,6 +845,9 @@ class PooledAllocator
     Size  remaining_ = 0;  //!< Number of bytes left in current block of storage
     void* base_ = nullptr;  //!< Pointer to base of current block of storage
     void* loc_  = nullptr;  //!< Current location in block to next allocate
+    // imls patch: free_all() parks standard-size blocks here and malloc()
+    // takes them first, so a tree rebuilt every frame stops calling ::malloc.
+    void* spare_ = nullptr;
 
     void internal_init()
     {
@@ -866,16 +869,33 @@ class PooledAllocator
     /**
      * Destructor. Frees all the memory allocated in this pool.
      */
-    ~PooledAllocator() { free_all(); }
+    ~PooledAllocator()
+    {
+        free_all();
+        while (spare_ != nullptr)
+        {
+            void* next = *(static_cast<void**>(spare_));
+            ::free(spare_);
+            spare_ = next;
+        }
+    }
 
-    /** Frees all allocated memory chunks */
+    /** Releases all allocated memory chunks, keeping standard-size ones */
     void free_all()
     {
         while (base_ != nullptr)
         {
             // Get pointer to prev block
             void* prev = *(static_cast<void**>(base_));
-            ::free(base_);
+            if (static_cast<Size*>(base_)[1] == BLOCKSIZE + WORDSIZE)
+            {
+                *(static_cast<void**>(base_)) = spare_;
+                spare_                        = base_;
+            }
+            else
+            {
+                ::free(base_);
+            }
             base_ = prev;
         }
         internal_init();
@@ -904,16 +924,27 @@ class PooledAllocator
             const Size blocksize =
                 size > BLOCKSIZE ? size + WORDSIZE : BLOCKSIZE + WORDSIZE;
 
-            // use the standard C malloc to allocate memory
-            void* m = ::malloc(blocksize);
-            if (!m)
+            void* m = nullptr;
+            if (blocksize == BLOCKSIZE + WORDSIZE && spare_ != nullptr)
             {
-                fprintf(stderr, "Failed to allocate memory.\n");
-                throw std::bad_alloc();
+                m      = spare_;
+                spare_ = *(static_cast<void**>(m));
+            }
+            else
+            {
+                // use the standard C malloc to allocate memory
+                m = ::malloc(blocksize);
+                if (!m)
+                {
+                    fprintf(stderr, "Failed to allocate memory.\n");
+                    throw std::bad_alloc();
+                }
             }
 
-            /* Fill first word of new block with pointer to previous block. */
+            /* Fill first word of new block with pointer to previous block,
+               and the second with the block size. */
             static_cast<void**>(m)[0] = base_;
+            static_cast<Size*>(m)[1]  = blocksize;
             base_                     = m;
 
             remaining_ = blocksize - WORDSIZE;
