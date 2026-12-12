@@ -16,3 +16,5 @@ struct PointCloud {
 
 
 PointCloud kittiLoader(const std::string& filename);
+// Same, reading into an existing cloud so its buffer is reused
+void kittiLoader(const std::string& filename, PointCloud& point_cloud);

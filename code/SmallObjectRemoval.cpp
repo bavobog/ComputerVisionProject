@@ -1,19 +1,29 @@
 #include "SmallObjectRemoval.h"
-#include <queue>
 #include <iostream>
 
-void removeSmallObjects(PointCloud& point_cloud, const KDTree& tree) {
-    std::vector<GroundDetectionData> data(point_cloud.points.size()); 
-    detectGround(point_cloud, data, tree);
-    std::vector<std::vector<size_t>> clusters;
-    clusterPoints(point_cloud, data, clusters, tree);
-    detectSmallObjects(point_cloud, data, clusters);
+SmallObjectWorkspace::SmallObjectWorkspace(size_t max_points) {
+    data.reserve(max_points);
+    ground.reserve(max_points);
+    matches.reserve(4096); // radius-search results per point; grows if a search finds more
+    visited.reserve(max_points);
+    clusters.points.reserve(max_points);
+    clusters.offsets.reserve(max_points + 1);
+}
+
+void removeSmallObjects(PointCloud& point_cloud, const KDTree& tree, SmallObjectWorkspace& workspace) {
+    std::vector<GroundDetectionData>& data = workspace.data;
+    data.assign(point_cloud.points.size(), GroundDetectionData());
+    detectGround(point_cloud, data, tree, workspace.ground);
+    clusterPoints(point_cloud, data, workspace.clusters, tree, workspace.matches, workspace.visited);
+    detectSmallObjects(point_cloud, data, workspace.clusters);
     filterSmallObjects(point_cloud, data);
 }
 
-void clusterPoints(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, std::vector<std::vector<size_t>>& clusters, const KDTree& tree) {
+void clusterPoints(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, Clusters& clusters, const KDTree& tree, std::vector<nanoflann::ResultItem<size_t, float>>& matches, std::vector<bool>& visited) {
 
-    std::vector<bool> visited(point_cloud.points.size(), false);
+    visited.assign(point_cloud.points.size(), false);
+    clusters.points.clear();
+    clusters.offsets.assign(1, 0);
     const float radius = 0.75; // Paper recommended 0.5
 
     for (size_t i = 0; i < point_cloud.points.size(); i++) {
@@ -21,21 +31,17 @@ void clusterPoints(const PointCloud& point_cloud, std::vector<GroundDetectionDat
             continue;
         }
 
-        std::vector<size_t> cluster;
+        // The cluster's points double as the queue: points are appended in visiting order
+        size_t queue_head = clusters.points.size();
 
-        std::queue<size_t> point_queue;
-
-        point_queue.push(i);
+        clusters.points.push_back(i);
         visited[i] = true; 
 
-        while(!point_queue.empty()) {
+        while(queue_head < clusters.points.size()) {
 
             float query[3]; // Coordinates of point
-            std::vector<nanoflann::ResultItem<size_t, float>> matches;
 
-            size_t current_idx = point_queue.front();
-            point_queue.pop();
-            cluster.push_back(current_idx);
+            size_t current_idx = clusters.points[queue_head++];
 
             query[0] = point_cloud.points[current_idx].x;
             query[1] = point_cloud.points[current_idx].y;
@@ -51,18 +57,21 @@ void clusterPoints(const PointCloud& point_cloud, std::vector<GroundDetectionDat
                 }
                 
                 visited[idx] = true;
-                point_queue.push(idx);
+                clusters.points.push_back(idx);
             }
         } 
-        clusters.push_back(cluster);
+        clusters.offsets.push_back(clusters.points.size());
     }
 }
 
-void detectSmallObjects(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, const std::vector<std::vector<size_t>>& clusters) {
+void detectSmallObjects(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, const Clusters& clusters) {
 
-    for (const std::vector<size_t>& cluster : clusters) {
+    for (size_t c = 0; c < clusters.size(); c++) {
 
-        size_t first_idx = cluster[0];
+        const size_t cluster_begin = clusters.offsets[c];
+        const size_t cluster_end = clusters.offsets[c + 1];
+
+        size_t first_idx = clusters.points[cluster_begin];
 
         float min_x = point_cloud.points[first_idx].x;
         float max_x = point_cloud.points[first_idx].x;
@@ -73,8 +82,9 @@ void detectSmallObjects(const PointCloud& point_cloud, std::vector<GroundDetecti
         float min_z = point_cloud.points[first_idx].z;
         float max_z = point_cloud.points[first_idx].z;
 
-        for (size_t idx : cluster) {
+        for (size_t k = cluster_begin; k < cluster_end; k++) {
 
+            size_t idx = clusters.points[k];
             float x = point_cloud.points[idx].x;
             float y = point_cloud.points[idx].y;
             float z = point_cloud.points[idx].z;
@@ -94,8 +104,8 @@ void detectSmallObjects(const PointCloud& point_cloud, std::vector<GroundDetecti
         float size_z = max_z - min_z;
 
         if (size_x < 14.0f && size_y < 14.0f && size_z < 4.0f) {
-            for (size_t idx : cluster) {
-                data[idx].isSmallObject = true;
+            for (size_t k = cluster_begin; k < cluster_end; k++) {
+                data[clusters.points[k]].isSmallObject = true;
             }
         }
     }
@@ -114,15 +124,15 @@ void detectSmallObjects(const PointCloud& point_cloud, std::vector<GroundDetecti
 
 void filterSmallObjects(PointCloud& point_cloud, const std::vector<GroundDetectionData>& data) {
 
-    std::vector<tPoint> filtered_points; 
-    filtered_points.reserve(point_cloud.points.size());
+    // Compact in place, keeping the point order
+    size_t kept = 0;
 
     for (size_t i = 0; i < point_cloud.points.size(); i++) {
 
         if (!data[i].isSmallObject) {
-            filtered_points.push_back(point_cloud.points[i]);
+            point_cloud.points[kept++] = point_cloud.points[i];
         }
     }
 
-    point_cloud.points = std::move(filtered_points);
+    point_cloud.points.resize(kept);
 }
