@@ -113,7 +113,7 @@ int main() {
     std::cout << "===================================================\n";
 
     FeatureExtractor extractor(100 /* s samples per list */, 0.20 /* r_max */);
-    MapManager map_manager(100 /* max scans in window */);
+    MapManager map_manager(100 /* max scans in window */, 1000 /* max points per scan */);
 
     testInitialMapPopulation(extractor, map_manager);
     testObservabilitySampling(extractor, map_manager);

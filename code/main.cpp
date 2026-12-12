@@ -56,7 +56,7 @@ int main(int argc, char** argv) {
 
     FeatureExtractor extractor(kSamplesPerList, kOutlierRadius, kMaxScanPoints);
     const ImlsMatcher matcher;
-    MapManager map(kMapScans);
+    MapManager map(kMapScans, kMaxScanPoints);
     std::vector<Eigen::Isometry3d> poses;
 
     // Task A's KD-Tree is rebuilt in place for every scan so its buffers are reused
