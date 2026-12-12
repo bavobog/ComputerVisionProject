@@ -1,5 +1,5 @@
 // Characterization test: pins the current behaviour of Task A's kittiLoader.
-#include "taskA/PointCloud.h"
+#include "code/PointCloud.h"
 #include "code/test/check.h"
 
 #include <cstdint>

@@ -4,7 +4,7 @@
 #include "PointCloudAdaptor.h"
 #include <vector>
 #include <map>
-#include <Eigen/dense>
+#include <Eigen/Dense>
 
 #define N_NEIGHBOURS 50 // 50 was recommended
 

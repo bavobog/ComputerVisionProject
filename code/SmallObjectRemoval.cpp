@@ -8,7 +8,6 @@ void removeSmallObjects(PointCloud& point_cloud, const KDTree& tree) {
     std::vector<std::vector<size_t>> clusters;
     clusterPoints(point_cloud, data, clusters, tree);
     detectSmallObjects(point_cloud, data, clusters);
-    exportGround(point_cloud, data);
     filterSmallObjects(point_cloud, data);
 }
 

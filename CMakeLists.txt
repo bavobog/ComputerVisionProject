@@ -40,8 +40,14 @@ endif()
 
 # Core IMLS-SLAM library (Task B: MapManager + FeatureExtractor, Task C: ImlsMatcher)
 add_library(imls STATIC
-        taskA/PointCloud.h
-        taskA/PointCloud.cpp
+        code/PointCloud.h
+        code/PointCloud.cpp
+        code/PointCloudAdaptor.h
+        code/PointCloudAdaptor.cpp
+        code/GroundDetection.h
+        code/GroundDetection.cpp
+        code/SmallObjectRemoval.h
+        code/SmallObjectRemoval.cpp
         code/MapManager.h
         code/MapManager.cpp
         code/FeatureExtractor.h
@@ -52,6 +58,7 @@ add_library(imls STATIC
 
 target_include_directories(imls PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}
+        ${CMAKE_CURRENT_SOURCE_DIR}/code
 )
 
 target_link_libraries(imls PUBLIC
