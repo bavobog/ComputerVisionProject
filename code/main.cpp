@@ -1,7 +1,9 @@
 #include "code/FeatureExtractor.h"
 #include "code/ImlsMatcher.h"
 #include "code/MapManager.h"
-#include "taskA/PointCloud.h"
+#include "code/PointCloud.h"
+#include "code/PointCloudAdaptor.h"
+#include "code/SmallObjectRemoval.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -59,7 +61,13 @@ int main(int argc, char** argv) {
     for (int frame = 0; frame < frames; ++frame) {
         char name[32];
         std::snprintf(name, sizeof name, "/velodyne/%06d.bin", frame);
-        std::vector<Point3D> scan = toPoints(kittiLoader(sequenceDir + name));
+        PointCloud cloud = kittiLoader(sequenceDir + name);
+        {
+            PointCloudAdaptor adaptor(cloud);
+            const KDTree tree(3, adaptor);
+            removeSmallObjects(cloud, tree);
+        }
+        std::vector<Point3D> scan = toPoints(cloud);
         FeatureExtractor::computeNormalsAndPlanarity(scan);
 
         Eigen::Isometry3d pose = Eigen::Isometry3d::Identity();
