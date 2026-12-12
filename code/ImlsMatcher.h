@@ -40,7 +40,8 @@ struct MatchResult {
 
 class ImlsMatcher {
 public:
-    explicit ImlsMatcher(ImlsConfig config = ImlsConfig{});
+    // max_samples sizes the correspondence buffers up front; more samples still work but grow them.
+    explicit ImlsMatcher(ImlsConfig config = ImlsConfig{}, size_t max_samples = 0);
 
     const ImlsConfig& config() const { return config_; }
 
@@ -49,11 +50,12 @@ public:
         const MapManager& map,
         const Eigen::Vector3d& query) const;
 
-    // Overload reusing a caller-owned scratch buffer to avoid per-query heap allocations.
+    // Overload reusing caller-owned scratch buffers to avoid per-query heap allocations.
     std::optional<SurfaceProjection> projectPoint(
         const MapManager& map,
         const Eigen::Vector3d& query,
-        std::vector<Point3D>& neighbors_buf) const;
+        std::vector<Point3D>& neighbors_buf,
+        MapRadiusResults& indices_dists_buf) const;
 
     // Solve one linearized 6-DoF point-to-plane ICP step.
     // Returns an incremental rigid transform dT such that dT * source aligns to (target, normal).
@@ -62,19 +64,35 @@ public:
 
     // Register sampled scan points against the accumulated map via iterative IMLS point-to-plane ICP.
     // `initial_pose` maps sample coordinates into the map/world frame.
+    // Reuses the matcher's buffers, so it allocates nothing once they have grown.
     MatchResult match(
         const MapManager& map,
         const std::vector<Point3D>& samples,
-        const Eigen::Isometry3d& initial_pose = Eigen::Isometry3d::Identity()) const;
+        const Eigen::Isometry3d& initial_pose = Eigen::Isometry3d::Identity());
 
 private:
     ImlsConfig config_;
+
+    // Per-thread projectPoint scratch, kept across ICP iterations and match() calls
+    struct ThreadScratch {
+        std::vector<Point3D> neighbors;
+        MapRadiusResults indices_dists;
+    };
+    std::vector<ThreadScratch> thread_scratch_;
+    std::vector<std::optional<Correspondence>> slots_;
+    std::vector<Correspondence> correspondences_;
 };
 
 // Transform a scan's positions (R * p + t) and normals (R * n) into another frame.
 std::vector<Point3D> transformScan(
     const std::vector<Point3D>& scan,
     const Eigen::Isometry3d& pose);
+
+// Same, writing into `out` so a reused buffer does not allocate.
+void transformScan(
+    const std::vector<Point3D>& scan,
+    const Eigen::Isometry3d& pose,
+    std::vector<Point3D>& out);
 
 // Constant-velocity pose prediction: T_pred = T_prev * (T_prev_prev^-1 * T_prev).
 Eigen::Isometry3d predictNextPose(

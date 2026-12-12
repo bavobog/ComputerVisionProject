@@ -55,7 +55,7 @@ int main(int argc, char** argv) {
     const int frames = std::atoi(argv[2]);
 
     FeatureExtractor extractor(kSamplesPerList, kOutlierRadius, kMaxScanPoints);
-    const ImlsMatcher matcher;
+    ImlsMatcher matcher(ImlsConfig{}, 9 * kSamplesPerList);
     MapManager map(kMapScans, kMaxScanPoints);
     std::vector<Eigen::Isometry3d> poses;
 
@@ -64,6 +64,9 @@ int main(int argc, char** argv) {
     PointCloudAdaptor adaptor(cloud);
     KDTree tree(3, adaptor, nanoflann::KDTreeSingleIndexAdaptorParams(10, nanoflann::KDTreeSingleIndexAdaptorFlags::SkipInitialBuildIndex));
     tree.vAcc_.reserve(kMaxScanPoints);
+
+    std::vector<Point3D> worldScan;
+    worldScan.reserve(kMaxScanPoints);
 
     for (int frame = 0; frame < frames; ++frame) {
         char name[32];
@@ -81,7 +84,8 @@ int main(int argc, char** argv) {
             pose = matcher.match(map, extractor.selectObservabilitySamples(scan, map, guess), guess).pose;
         }
         poses.push_back(pose);
-        map.addScan(transformScan(scan, pose));
+        transformScan(scan, pose, worldScan);
+        map.addScan(worldScan);
 
         const Eigen::Vector3d t = pose.translation();
         std::printf("%d %.3f %.3f %.3f\n", frame, t.x(), t.y(), t.z());

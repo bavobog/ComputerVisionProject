@@ -2,6 +2,8 @@
 
 #include <Eigen/Eigenvalues>
 
+#include <omp.h>
+
 #include <cmath>
 #include <limits>
 
@@ -9,29 +11,41 @@ namespace {
 
 constexpr double kMinNormalNormSq = 1e-12;
 constexpr double kEigenRelTol = 1e-9;
+constexpr size_t kNeighborReserve = 4096; // radius-search results per query; grows if a query finds more
 
 } // namespace
 
-ImlsMatcher::ImlsMatcher(ImlsConfig config) : config_(config) {}
+ImlsMatcher::ImlsMatcher(ImlsConfig config, size_t max_samples)
+    : config_(config), thread_scratch_(omp_get_max_threads())
+{
+    for (ThreadScratch& scratch : thread_scratch_) {
+        scratch.neighbors.reserve(kNeighborReserve);
+        scratch.indices_dists.reserve(kNeighborReserve);
+    }
+    slots_.reserve(max_samples);
+    correspondences_.reserve(max_samples);
+}
 
 std::optional<SurfaceProjection> ImlsMatcher::projectPoint(
     const MapManager& map,
     const Eigen::Vector3d& query) const
 {
     std::vector<Point3D> neighbors;
-    return projectPoint(map, query, neighbors);
+    MapRadiusResults indices_dists;
+    return projectPoint(map, query, neighbors, indices_dists);
 }
 
 std::optional<SurfaceProjection> ImlsMatcher::projectPoint(
     const MapManager& map,
     const Eigen::Vector3d& query,
-    std::vector<Point3D>& neighbors_buf) const
+    std::vector<Point3D>& neighbors_buf,
+    MapRadiusResults& indices_dists_buf) const
 {
     if (config_.h <= 0.0 || config_.r <= 0.0 || map.isEmpty()) {
         return std::nullopt;
     }
 
-    map.queryRadius(query, config_.r, neighbors_buf);
+    map.queryRadius(query, config_.r, neighbors_buf, indices_dists_buf);
     if (neighbors_buf.empty()) {
         return std::nullopt;
     }
@@ -153,7 +167,7 @@ Eigen::Isometry3d ImlsMatcher::solvePointToPlaneStep(
 MatchResult ImlsMatcher::match(
     const MapManager& map,
     const std::vector<Point3D>& samples,
-    const Eigen::Isometry3d& initial_pose) const
+    const Eigen::Isometry3d& initial_pose)
 {
     MatchResult result;
     result.pose = initial_pose;
@@ -162,9 +176,11 @@ MatchResult ImlsMatcher::match(
         return result;
     }
 
-    std::vector<std::optional<Correspondence>> slots(samples.size());
-    std::vector<Correspondence> correspondences;
-    correspondences.reserve(samples.size());
+    slots_.resize(samples.size()); // every slot is written in each iteration before it is read
+    correspondences_.reserve(samples.size());
+    if (thread_scratch_.size() < static_cast<size_t>(omp_get_max_threads())) {
+        thread_scratch_.resize(omp_get_max_threads());
+    }
 
     const bool early_stop_enabled =
         config_.rotation_epsilon > 0.0 || config_.translation_epsilon > 0.0;
@@ -172,37 +188,37 @@ MatchResult ImlsMatcher::match(
     for (int it = 0; it < config_.max_iterations; ++it) {
         #pragma omp parallel
         {
-            std::vector<Point3D> neighbors_buf;
+            ThreadScratch& scratch = thread_scratch_[omp_get_thread_num()];
             #pragma omp for schedule(static)
             for (int i = 0; i < static_cast<int>(samples.size()); ++i) {
                 Eigen::Vector3d x = result.pose * samples[i].position;
-                if (auto proj = projectPoint(map, x, neighbors_buf)) {
-                    slots[i] = Correspondence{x, proj->point, proj->normal};
+                if (auto proj = projectPoint(map, x, scratch.neighbors, scratch.indices_dists)) {
+                    slots_[i] = Correspondence{x, proj->point, proj->normal};
                 } else {
-                    slots[i].reset();
+                    slots_[i].reset();
                 }
             }
         }
 
         // Compact in index order for deterministic normal-equation accumulation.
-        correspondences.clear();
+        correspondences_.clear();
         double sum_sq_dist = 0.0;
-        for (const auto& slot : slots) {
+        for (const auto& slot : slots_) {
             if (!slot) continue;
             double d = slot->normal.dot(slot->target - slot->source);
             sum_sq_dist += d * d;
-            correspondences.push_back(*slot);
+            correspondences_.push_back(*slot);
         }
 
-        result.correspondences = correspondences.size();
+        result.correspondences = correspondences_.size();
         result.rms_distance =
-            correspondences.empty() ? 0.0 : std::sqrt(sum_sq_dist / correspondences.size());
+            correspondences_.empty() ? 0.0 : std::sqrt(sum_sq_dist / correspondences_.size());
 
-        if (correspondences.size() < config_.min_correspondences) {
+        if (correspondences_.size() < config_.min_correspondences) {
             break;
         }
 
-        Eigen::Isometry3d step = solvePointToPlaneStep(correspondences);
+        Eigen::Isometry3d step = solvePointToPlaneStep(correspondences_);
         Eigen::Isometry3d next_pose = step * result.pose;
         next_pose.linear() = Eigen::Quaterniond(next_pose.linear()).normalized().toRotationMatrix();
 
@@ -228,6 +244,16 @@ std::vector<Point3D> transformScan(
     const Eigen::Isometry3d& pose)
 {
     std::vector<Point3D> out;
+    transformScan(scan, pose, out);
+    return out;
+}
+
+void transformScan(
+    const std::vector<Point3D>& scan,
+    const Eigen::Isometry3d& pose,
+    std::vector<Point3D>& out)
+{
+    out.clear();
     out.reserve(scan.size());
     const Eigen::Matrix3d R = pose.linear();
     for (const Point3D& pt : scan) {
@@ -237,7 +263,6 @@ std::vector<Point3D> transformScan(
         transformed.a2d = pt.a2d;
         out.push_back(transformed);
     }
-    return out;
 }
 
 Eigen::Isometry3d predictNextPose(
