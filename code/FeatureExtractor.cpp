@@ -35,44 +35,47 @@ void FeatureExtractor::computeNormalsAndPlanarity(std::vector<Point3D>& scan_poi
     ScanKDTree local_tree(3, adaptor, nanoflann::KDTreeSingleIndexAdaptorParams(10));
     local_tree.buildIndex();
 
-    #pragma omp parallel for
-    for (int i = 0; i < static_cast<int>(num_points); ++i) {
+    #pragma omp parallel
+    {
         std::vector<uint32_t> neighbor_indices(k_neighbors);
         std::vector<double> out_dists_sq(k_neighbors);
 
-        local_tree.knnSearch(scan_points[i].position.data(), k_neighbors,
-                             neighbor_indices.data(), out_dists_sq.data());
+        #pragma omp for nowait
+        for (int i = 0; i < static_cast<int>(num_points); ++i) {
+            local_tree.knnSearch(scan_points[i].position.data(), k_neighbors,
+                                 neighbor_indices.data(), out_dists_sq.data());
 
-        Eigen::Vector3d centroid = Eigen::Vector3d::Zero();
-        for (int k = 0; k < k_neighbors; ++k) {
-            centroid += scan_points[neighbor_indices[k]].position;
+            Eigen::Vector3d centroid = Eigen::Vector3d::Zero();
+            for (int k = 0; k < k_neighbors; ++k) {
+                centroid += scan_points[neighbor_indices[k]].position;
+            }
+            centroid /= static_cast<double>(k_neighbors);
+
+            Eigen::Matrix3d covariance = Eigen::Matrix3d::Zero();
+            for (int k = 0; k < k_neighbors; ++k) {
+                Eigen::Vector3d dev = scan_points[neighbor_indices[k]].position - centroid;
+                covariance += dev * dev.transpose();
+            }
+            covariance /= static_cast<double>(k_neighbors);
+
+            Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> solver(covariance);
+            if (solver.info() != Eigen::Success) continue;
+
+            Eigen::Vector3d eigenvalues = solver.eigenvalues();
+            Eigen::Matrix3d eigenvectors = solver.eigenvectors();
+
+            double l1 = std::max(0.0, eigenvalues[2]);
+            double l2 = std::max(0.0, eigenvalues[1]);
+            double l3 = std::max(0.0, eigenvalues[0]);
+
+            scan_points[i].normal = eigenvectors.col(0).normalized();
+
+            double s1 = std::sqrt(l1);
+            double s2 = std::sqrt(l2);
+            double s3 = std::sqrt(l3);
+
+            scan_points[i].a2d = (s1 > 1e-6) ? ((s2 - s3) / s1) : 0.0;
         }
-        centroid /= static_cast<double>(k_neighbors);
-
-        Eigen::Matrix3d covariance = Eigen::Matrix3d::Zero();
-        for (int k = 0; k < k_neighbors; ++k) {
-            Eigen::Vector3d dev = scan_points[neighbor_indices[k]].position - centroid;
-            covariance += dev * dev.transpose();
-        }
-        covariance /= static_cast<double>(k_neighbors);
-
-        Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> solver(covariance);
-        if (solver.info() != Eigen::Success) continue;
-
-        Eigen::Vector3d eigenvalues = solver.eigenvalues();
-        Eigen::Matrix3d eigenvectors = solver.eigenvectors();
-
-        double l1 = std::max(0.0, eigenvalues[2]);
-        double l2 = std::max(0.0, eigenvalues[1]);
-        double l3 = std::max(0.0, eigenvalues[0]);
-
-        scan_points[i].normal = eigenvectors.col(0).normalized();
-
-        double s1 = std::sqrt(l1);
-        double s2 = std::sqrt(l2);
-        double s3 = std::sqrt(l3);
-
-        scan_points[i].a2d = (s1 > 1e-6) ? ((s2 - s3) / s1) : 0.0;
     }
 }
 
