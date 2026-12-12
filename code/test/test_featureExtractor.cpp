@@ -43,12 +43,12 @@ std::vector<Point3D> generateCorridorScan(double y_offset) {
     return scan;
 }
 
-void testInitialMapPopulation(MapManager& map_manager) {
+void testInitialMapPopulation(FeatureExtractor& extractor, MapManager& map_manager) {
     std::cout << "[1] Processing Scan 1 (At origin Y = 0.0)..." << std::endl;
     auto scan1 = generateCorridorScan(0.0);
     std::cout << "    Generated Scan 1 with " << scan1.size() << " points." << std::endl;
 
-    FeatureExtractor::computeNormalsAndPlanarity(scan1, 10);
+    extractor.computeNormalsAndPlanarity(scan1, 10);
     std::cout << "    Computed PCA Normals and a2D for Scan 1." << std::endl;
 
     map_manager.addScan(scan1);
@@ -57,10 +57,10 @@ void testInitialMapPopulation(MapManager& map_manager) {
     CHECK(map_manager.totalPoints() == scan1.size());
 }
 
-void testObservabilitySampling(const FeatureExtractor& extractor, const MapManager& map_manager) {
+void testObservabilitySampling(FeatureExtractor& extractor, const MapManager& map_manager) {
     std::cout << "[2] Processing Scan 2 (Vehicle moved to Y = 0.5)..." << std::endl;
     auto scan2 = generateCorridorScan(0.5);
-    FeatureExtractor::computeNormalsAndPlanarity(scan2, 10);
+    extractor.computeNormalsAndPlanarity(scan2, 10);
 
     std::vector<Point3D> sampled_points = extractor.selectObservabilitySamples(scan2, map_manager, Eigen::Isometry3d::Identity());
     std::cout << "    Selected " << sampled_points.size() << " observability samples out of "
@@ -115,7 +115,7 @@ int main() {
     FeatureExtractor extractor(100 /* s samples per list */, 0.20 /* r_max */);
     MapManager map_manager(100 /* max scans in window */);
 
-    testInitialMapPopulation(map_manager);
+    testInitialMapPopulation(extractor, map_manager);
     testObservabilitySampling(extractor, map_manager);
     testRadiusQuery(map_manager);
     testOutlierRejection(map_manager);

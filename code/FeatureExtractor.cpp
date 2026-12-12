@@ -6,34 +6,21 @@
 #include <iostream>
 #include <code/nanoflann.hpp>
 
-// Adapter for single-scan KD-Tree used during normal estimation
-struct ScanPointCloudAdaptor {
-    const std::vector<Point3D>& pts;
-
-    [[nodiscard]] inline size_t kdtree_get_point_count() const { return pts.size(); }
-
-    [[nodiscard]] inline double kdtree_get_pt(const size_t idx, const size_t dim) const {
-        return pts[idx].position[dim];
-    }
-
-    template <class BBOX>
-    bool kdtree_get_bbox(BBOX&) const { return false; }
-};
-
-using ScanKDTree = nanoflann::KDTreeSingleIndexAdaptor<
-    nanoflann::L2_Simple_Adaptor<double, ScanPointCloudAdaptor>,
-    ScanPointCloudAdaptor, 3, uint32_t>;
-
-FeatureExtractor::FeatureExtractor(int s_samples_per_list, double r_outlier_max)
-    : s_samples_(s_samples_per_list), r_max_(r_outlier_max) {}
+FeatureExtractor::FeatureExtractor(int s_samples_per_list, double r_outlier_max, size_t max_scan_points)
+    : s_samples_(s_samples_per_list), r_max_(r_outlier_max),
+      scan_adaptor_(std::make_unique<ScanPointCloudAdaptor>()),
+      scan_tree_(std::make_unique<ScanKDTree>(
+          3, *scan_adaptor_,
+          nanoflann::KDTreeSingleIndexAdaptorParams(10, nanoflann::KDTreeSingleIndexAdaptorFlags::SkipInitialBuildIndex))) {
+    scan_tree_->vAcc_.reserve(max_scan_points);
+}
 
 void FeatureExtractor::computeNormalsAndPlanarity(std::vector<Point3D>& scan_points, int k_neighbors) {
     const size_t num_points = scan_points.size();
     if (num_points < static_cast<size_t>(k_neighbors)) return;
 
-    ScanPointCloudAdaptor adaptor{scan_points};
-    ScanKDTree local_tree(3, adaptor, nanoflann::KDTreeSingleIndexAdaptorParams(10));
-    local_tree.buildIndex();
+    scan_adaptor_->pts = &scan_points;
+    scan_tree_->buildIndex();
 
     #pragma omp parallel
     {
@@ -42,8 +29,8 @@ void FeatureExtractor::computeNormalsAndPlanarity(std::vector<Point3D>& scan_poi
 
         #pragma omp for nowait
         for (int i = 0; i < static_cast<int>(num_points); ++i) {
-            local_tree.knnSearch(scan_points[i].position.data(), k_neighbors,
-                                 neighbor_indices.data(), out_dists_sq.data());
+            scan_tree_->knnSearch(scan_points[i].position.data(), k_neighbors,
+                                  neighbor_indices.data(), out_dists_sq.data());
 
             Eigen::Vector3d centroid = Eigen::Vector3d::Zero();
             for (int k = 0; k < k_neighbors; ++k) {
