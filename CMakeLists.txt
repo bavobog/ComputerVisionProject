@@ -72,6 +72,11 @@ target_include_directories(allocCounter PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
+add_executable(allocBench
+        code/bench/AllocBench.cpp
+)
+target_link_libraries(allocBench PRIVATE imls allocCounter)
+
 add_executable(test_features
         code/test/test_featureExtractor.cpp
 )
