@@ -62,7 +62,7 @@ void testObservabilitySampling(const FeatureExtractor& extractor, const MapManag
     auto scan2 = generateCorridorScan(0.5);
     FeatureExtractor::computeNormalsAndPlanarity(scan2, 10);
 
-    std::vector<Point3D> sampled_points = extractor.selectObservabilitySamples(scan2, map_manager);
+    std::vector<Point3D> sampled_points = extractor.selectObservabilitySamples(scan2, map_manager, Eigen::Isometry3d::Identity());
     std::cout << "    Selected " << sampled_points.size() << " observability samples out of "
               << scan2.size() << " points." << std::endl;
 

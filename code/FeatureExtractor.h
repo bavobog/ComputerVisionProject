@@ -6,8 +6,8 @@
 #include <Eigen/Dense>
 
 struct Point3D {
-    Eigen::Vector3d position;
-    Eigen::Vector3d normal;
+    Eigen::Vector3d position = Eigen::Vector3d::Zero();
+    Eigen::Vector3d normal = Eigen::Vector3d::Zero();
     double a2d = 0.0; // Planarity factor
 };
 
@@ -22,8 +22,11 @@ public:
     static void computeNormalsAndPlanarity(std::vector<Point3D>& scan_points, int k_neighbors = 10) ;
 
     // 2. Select top s samples from each of the 9 observability lists
+    // scan_points are in the vehicle frame; predicted_pose maps them into the map frame for the
+    // outlier check against map_manager.
     std::vector<Point3D> selectObservabilitySamples(const std::vector<Point3D>& scan_points,
-                                                   const MapManager& map_manager) const;
+                                                   const MapManager& map_manager,
+                                                   const Eigen::Isometry3d& predicted_pose) const;
 
 private:
     int s_samples_;

@@ -298,15 +298,10 @@ void testEndToEndWithTaskB() {
                 ? est_poses[0]
                 : predictNextPose(est_poses[f - 2], est_poses[f - 1]);
 
-            // Transform scan to predicted world pose so Task B's outlier check against `map`
-            // operates in the map frame, then refine the residual delta with Task C.
-            std::vector<Point3D> predicted_scan = transformScan(scan, guess);
-            std::vector<Point3D> samples = extractor.selectObservabilitySamples(predicted_scan, map);
+            std::vector<Point3D> samples = extractor.selectObservabilitySamples(scan, map, guess);
             CHECK(!samples.empty());
 
-            MatchResult res = matcher.match(map, samples, Eigen::Isometry3d::Identity());
-            pose = res.pose * guess;
-            pose.linear() = Eigen::Quaterniond(pose.linear()).normalized().toRotationMatrix();
+            pose = matcher.match(map, samples, guess).pose;
         }
 
         est_poses.push_back(pose);
