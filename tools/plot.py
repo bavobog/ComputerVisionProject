@@ -29,41 +29,6 @@ def plot_scan(args):
     save(fig, args.out)
 
 
-def load_poses(path):
-    rows = np.loadtxt(path, ndmin=2).reshape(-1, 3, 4)
-    poses = np.tile(np.eye(4), (len(rows), 1, 1))
-    poses[:, :3, :] = rows
-    return poses
-
-
-def load_tr(calib):
-    with open(calib) as f:
-        row = next(line for line in f if line.startswith("Tr:"))
-    tr = np.eye(4)
-    tr[:3, :] = np.array(row.split()[1:], dtype=float).reshape(3, 4)
-    return tr
-
-
-def plot_trajectory(args):
-    est = load_poses(args.est)
-    tr = load_tr(args.calib)
-    gt = np.linalg.inv(tr) @ load_poses(args.gt)[: len(est)] @ tr
-    e, g = est[:, :3, 3], gt[:, :3, 3]
-    length = np.linalg.norm(np.diff(g, axis=0), axis=1).sum()
-    drift = np.linalg.norm(e[-1] - g[-1])
-    fig, ax = plt.subplots(figsize=(8, 8))
-    ax.plot(g[:, 0], g[:, 1], "k-", label="ground truth")
-    ax.plot(e[:, 0], e[:, 1], "r-", label="IMLS")
-    ax.set_aspect("equal")
-    ax.set_xlabel("x [m]")
-    ax.set_ylabel("y [m]")
-    title = f"{len(est)} frames, {length:.0f} m, end error {drift:.2f} m ({100 * drift / length:.2f} %)"
-    print(title)
-    ax.set_title(title)
-    ax.legend()
-    save(fig, args.out)
-
-
 def save(fig, out):
     os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
     fig.savefig(out, dpi=150, bbox_inches="tight")
@@ -79,13 +44,6 @@ def main():
     scan.add_argument("out")
     scan.add_argument("--extent", type=float, default=40.0, help="half-width of the view [m]")
     scan.set_defaults(fn=plot_scan)
-
-    traj = sub.add_parser("trajectory", help="top-down estimated trajectory against ground truth")
-    traj.add_argument("est", help="poses written by slam")
-    traj.add_argument("gt", help="KITTI poses.txt")
-    traj.add_argument("calib", help="KITTI calib.txt")
-    traj.add_argument("out")
-    traj.set_defaults(fn=plot_trajectory)
 
     args = ap.parse_args()
     args.fn(args)

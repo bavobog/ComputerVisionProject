@@ -17,9 +17,6 @@ import zlib
 HOST = "s3.eu-central-1.amazonaws.com"
 PREFIX = "/avg-kitti/"
 VELODYNE_ZIP = "data_odometry_velodyne.zip"
-POSES_ZIP = "data_odometry_poses.zip"
-CALIB_ZIP = "data_odometry_calib.zip"
-SEQUENCES_WITH_POSES = range(0, 11)
 
 LOCAL_HEADER = struct.Struct("<4s5H3L2H")
 LOCAL_EXTRA_SLACK = 256
@@ -132,31 +129,12 @@ def main():
     out = os.path.join(os.path.expanduser(args.root), seq)
     lo, hi = parse_frames(args.frames)
 
-    # name inside the zip -> local path; existing files are complete because writes are atomic
-    small = {
-        CALIB_ZIP: {
-            f"dataset/sequences/{seq}/calib.txt": os.path.join(out, "calib.txt"),
-            f"dataset/sequences/{seq}/times.txt": os.path.join(out, "times.txt"),
-        },
-    }
-    if args.seq in SEQUENCES_WITH_POSES:
-        small[POSES_ZIP] = {f"dataset/poses/{seq}.txt": os.path.join(out, "poses.txt")}
-
     frame_path = lambda i: os.path.join(out, "velodyne", f"{i:06d}.bin")
-    if hi is not None and all(os.path.exists(frame_path(i)) for i in range(lo, hi)) and all(
-        os.path.exists(p) for files in small.values() for p in files.values()
-    ):
+    if hi is not None and all(os.path.exists(frame_path(i)) for i in range(lo, hi)):
         print(f"{out}: frames {lo}:{hi} already present, nothing to download")
         return
 
     remote = Remote()
-    for zip_name, files in small.items():
-        missing = {k: p for k, p in files.items() if not os.path.exists(p)}
-        if missing:
-            listing = list_zip(remote, zip_name)
-            for key, path in missing.items():
-                write_atomic(path, read_entry(remote, zip_name, listing[key]))
-
     listing = list_zip(remote, VELODYNE_ZIP)
     prefix = f"dataset/sequences/{seq}/velodyne/"
     frames = sorted(k for k in listing if k.startswith(prefix) and k.endswith(".bin"))[lo:hi]
