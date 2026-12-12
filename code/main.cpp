@@ -67,6 +67,8 @@ int main(int argc, char** argv) {
 
     std::vector<Point3D> worldScan;
     worldScan.reserve(kMaxScanPoints);
+    std::vector<Point3D> samples;
+    samples.reserve(9 * kSamplesPerList);
 
     for (int frame = 0; frame < frames; ++frame) {
         char name[32];
@@ -81,7 +83,8 @@ int main(int argc, char** argv) {
         if (frame > 0) {
             const Eigen::Isometry3d guess =
                 frame > 1 ? predictNextPose(poses[frame - 2], poses[frame - 1]) : poses[frame - 1];
-            pose = matcher.match(map, extractor.selectObservabilitySamples(scan, map, guess), guess).pose;
+            extractor.selectObservabilitySamples(scan, map, guess, samples);
+            pose = matcher.match(map, samples, guess).pose;
         }
         poses.push_back(pose);
         transformScan(scan, pose, worldScan);

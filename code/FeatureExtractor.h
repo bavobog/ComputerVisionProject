@@ -48,7 +48,12 @@ public:
     // outlier check against map_manager.
     std::vector<Point3D> selectObservabilitySamples(const std::vector<Point3D>& scan_points,
                                                    const MapManager& map_manager,
-                                                   const Eigen::Isometry3d& predicted_pose) const;
+                                                   const Eigen::Isometry3d& predicted_pose);
+    // Same, writing into selected_samples so a reused buffer does not allocate.
+    void selectObservabilitySamples(const std::vector<Point3D>& scan_points,
+                                    const MapManager& map_manager,
+                                    const Eigen::Isometry3d& predicted_pose,
+                                    std::vector<Point3D>& selected_samples);
 
 private:
     int s_samples_;
@@ -57,6 +62,12 @@ private:
     // Normals KD-Tree, rebuilt in place for every scan so its buffers are reused
     std::unique_ptr<ScanPointCloudAdaptor> scan_adaptor_;
     std::unique_ptr<ScanKDTree> scan_tree_;
+
+    // Scratch reused across scans: per-thread KNN results, and the sampling scores and sort order
+    std::vector<std::vector<uint32_t>> knn_indices_;
+    std::vector<std::vector<double>> knn_dists_;
+    std::vector<std::array<double, 9>> all_scores_;
+    std::vector<size_t> sorted_indices_;
 
     // Evaluates 9 observability scores for a point in the vehicle frame
     static std::array<double, 9> computeObservabilityScores(const Point3D& pt) ;

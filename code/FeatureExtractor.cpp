@@ -5,14 +5,19 @@
 #include <numeric>
 #include <iostream>
 #include <code/nanoflann.hpp>
+#include <omp.h>
 
 FeatureExtractor::FeatureExtractor(int s_samples_per_list, double r_outlier_max, size_t max_scan_points)
     : s_samples_(s_samples_per_list), r_max_(r_outlier_max),
       scan_adaptor_(std::make_unique<ScanPointCloudAdaptor>()),
       scan_tree_(std::make_unique<ScanKDTree>(
           3, *scan_adaptor_,
-          nanoflann::KDTreeSingleIndexAdaptorParams(10, nanoflann::KDTreeSingleIndexAdaptorFlags::SkipInitialBuildIndex))) {
+          nanoflann::KDTreeSingleIndexAdaptorParams(10, nanoflann::KDTreeSingleIndexAdaptorFlags::SkipInitialBuildIndex))),
+      knn_indices_(omp_get_max_threads(), std::vector<uint32_t>(10)),
+      knn_dists_(omp_get_max_threads(), std::vector<double>(10)) {
     scan_tree_->vAcc_.reserve(max_scan_points);
+    all_scores_.reserve(max_scan_points);
+    sorted_indices_.reserve(max_scan_points);
 }
 
 void FeatureExtractor::computeNormalsAndPlanarity(std::vector<Point3D>& scan_points, int k_neighbors) {
@@ -21,11 +26,17 @@ void FeatureExtractor::computeNormalsAndPlanarity(std::vector<Point3D>& scan_poi
 
     scan_adaptor_->pts = &scan_points;
     scan_tree_->buildIndex();
+    if (knn_indices_.size() < static_cast<size_t>(omp_get_max_threads())) {
+        knn_indices_.resize(omp_get_max_threads());
+        knn_dists_.resize(omp_get_max_threads());
+    }
 
     #pragma omp parallel
     {
-        std::vector<uint32_t> neighbor_indices(k_neighbors);
-        std::vector<double> out_dists_sq(k_neighbors);
+        std::vector<uint32_t>& neighbor_indices = knn_indices_[omp_get_thread_num()];
+        std::vector<double>& out_dists_sq = knn_dists_[omp_get_thread_num()];
+        neighbor_indices.resize(k_neighbors);
+        out_dists_sq.resize(k_neighbors);
 
         #pragma omp for nowait
         for (int i = 0; i < static_cast<int>(num_points); ++i) {
@@ -93,30 +104,41 @@ std::array<double, 9> FeatureExtractor::computeObservabilityScores(const Point3D
 std::vector<Point3D> FeatureExtractor::selectObservabilitySamples(
     const std::vector<Point3D>& scan_points,
     const MapManager& map_manager,
-    const Eigen::Isometry3d& predicted_pose) const
+    const Eigen::Isometry3d& predicted_pose)
 {
-    const size_t num_points = scan_points.size();
-    if (num_points == 0) return {};
+    std::vector<Point3D> selected_samples;
+    selectObservabilitySamples(scan_points, map_manager, predicted_pose, selected_samples);
+    return selected_samples;
+}
 
-    std::vector<std::array<double, 9>> all_scores(num_points);
+void FeatureExtractor::selectObservabilitySamples(
+    const std::vector<Point3D>& scan_points,
+    const MapManager& map_manager,
+    const Eigen::Isometry3d& predicted_pose,
+    std::vector<Point3D>& selected_samples)
+{
+    selected_samples.clear();
+    const size_t num_points = scan_points.size();
+    if (num_points == 0) return;
+
+    all_scores_.resize(num_points);
     #pragma omp parallel for
     for (int i = 0; i < static_cast<int>(num_points); ++i) {
-        all_scores[i] = computeObservabilityScores(scan_points[i]);
+        all_scores_[i] = computeObservabilityScores(scan_points[i]);
     }
 
-    std::vector<Point3D> selected_samples;
     selected_samples.reserve(9 * s_samples_);
 
     for (int k = 0; k < 9; ++k) {
-        std::vector<size_t> indices(num_points);
-        std::iota(indices.begin(), indices.end(), 0);
+        sorted_indices_.resize(num_points);
+        std::iota(sorted_indices_.begin(), sorted_indices_.end(), 0);
 
-        std::sort(indices.begin(), indices.end(), [&](size_t a, size_t b) {
-            return all_scores[a][k] > all_scores[b][k];
+        std::sort(sorted_indices_.begin(), sorted_indices_.end(), [&](size_t a, size_t b) {
+            return all_scores_[a][k] > all_scores_[b][k];
         });
 
         int collected = 0;
-        for (size_t idx : indices) {
+        for (size_t idx : sorted_indices_) {
             if (collected >= s_samples_) break;
 
             const auto& candidate = scan_points[idx];
@@ -127,6 +149,4 @@ std::vector<Point3D> FeatureExtractor::selectObservabilitySamples(
             }
         }
     }
-
-    return selected_samples;
 }
