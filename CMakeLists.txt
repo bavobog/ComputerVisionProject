@@ -40,6 +40,8 @@ endif()
 
 # Core IMLS-SLAM library (Task B: MapManager + FeatureExtractor, Task C: ImlsMatcher)
 add_library(imls STATIC
+        taskA/PointCloud.h
+        taskA/PointCloud.cpp
         code/MapManager.h
         code/MapManager.cpp
         code/FeatureExtractor.h
@@ -67,6 +69,12 @@ add_executable(test_imls_matcher
 )
 target_link_libraries(test_imls_matcher PRIVATE imls)
 
+add_executable(test_kitti_loader
+        code/test/test_kittiLoader.cpp
+)
+target_link_libraries(test_kitti_loader PRIVATE imls)
+
 enable_testing()
 add_test(NAME test_features COMMAND test_features)
 add_test(NAME test_imls_matcher COMMAND test_imls_matcher)
+add_test(NAME test_kitti_loader COMMAND test_kitti_loader)
