@@ -21,16 +21,14 @@ const size_t kMaxScanPoints = 130000; // MapManager::addScan throws for a scan w
 const int kSamplesPerList = 100;
 const double kOutlierRadius = 0.20;
 
-std::vector<Point3D> toPoints(const PointCloud& cloud) {
-    std::vector<Point3D> points;
-    points.reserve(cloud.points.size());
+void toPoints(const PointCloud& cloud, std::vector<Point3D>& points) {
+    points.clear();
     for (const tPoint& p : cloud.points) {
         Point3D point;
         point.position = Eigen::Vector3d(p.x, p.y, p.z);
         point.normal = Eigen::Vector3d::Zero();
         points.push_back(point);
     }
-    return points;
 }
 
 void savePoses(const std::string& path, const std::vector<Eigen::Isometry3d>& poses) {
@@ -58,20 +56,31 @@ int main(int argc, char** argv) {
     const ImlsMatcher matcher;
     MapManager map(kMapScans, kMaxScanPoints);
     std::vector<Eigen::Isometry3d> poses;
+    poses.reserve(frames > 0 ? frames : 0);
 
     // Task A's KD-Tree is rebuilt in place for every scan so its buffers are reused
     PointCloud cloud;
+    cloud.points.reserve(kMaxScanPoints);
     PointCloudAdaptor adaptor(cloud);
     KDTree tree(3, adaptor, nanoflann::KDTreeSingleIndexAdaptorParams(10, nanoflann::KDTreeSingleIndexAdaptorFlags::SkipInitialBuildIndex));
     tree.vAcc_.reserve(kMaxScanPoints);
+    SmallObjectWorkspace smallObjects(kMaxScanPoints);
+
+    std::vector<Point3D> scan;
+    scan.reserve(kMaxScanPoints);
+
+    std::string path;
+    path.reserve(sequenceDir.size() + 32);
 
     for (int frame = 0; frame < frames; ++frame) {
         char name[32];
         std::snprintf(name, sizeof name, "/velodyne/%06d.bin", frame);
-        cloud = kittiLoader(sequenceDir + name);
+        path.assign(sequenceDir);
+        path += name;
+        kittiLoader(path, cloud);
         tree.buildIndex();
-        removeSmallObjects(cloud, tree);
-        std::vector<Point3D> scan = toPoints(cloud);
+        removeSmallObjects(cloud, tree, smallObjects);
+        toPoints(cloud, scan);
         extractor.computeNormalsAndPlanarity(scan);
 
         Eigen::Isometry3d pose = Eigen::Isometry3d::Identity();
