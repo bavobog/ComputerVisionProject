@@ -17,7 +17,7 @@
             just
             eigen
             (python3.withPackages (ps: [ ps.numpy ps.matplotlib ]))
-          ];
+          ] ++ lib.optionals stdenv.isLinux [ heaptrack ];
         };
       });
     };
