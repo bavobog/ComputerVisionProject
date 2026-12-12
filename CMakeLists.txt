@@ -59,6 +59,11 @@ target_link_libraries(imls PUBLIC
         OpenMP::OpenMP_CXX
 )
 
+add_executable(slam
+        code/main.cpp
+)
+target_link_libraries(slam PRIVATE imls)
+
 add_executable(test_features
         code/test/test_featureExtractor.cpp
 )
