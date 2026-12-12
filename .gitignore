@@ -15,3 +15,6 @@ bin/
 
 # Compiled Binaries
 test_features
+
+# Tool output (plots, dumps)
+out/
