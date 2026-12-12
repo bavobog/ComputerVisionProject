@@ -107,6 +107,11 @@ add_executable(test_kitti_loader_allocations
 )
 target_link_libraries(test_kitti_loader_allocations PRIVATE imls allocCounter)
 
+add_executable(test_normals_allocations
+        code/test/test_normalsAllocations.cpp
+)
+target_link_libraries(test_normals_allocations PRIVATE imls allocCounter)
+
 enable_testing()
 add_test(NAME test_features COMMAND test_features)
 add_test(NAME test_imls_matcher COMMAND test_imls_matcher)
@@ -114,3 +119,4 @@ add_test(NAME test_kitti_poses COMMAND test_kitti_poses)
 add_test(NAME test_kitti_loader COMMAND test_kitti_loader)
 add_test(NAME test_alloc_counter COMMAND test_alloc_counter)
 add_test(NAME test_kitti_loader_allocations COMMAND test_kitti_loader_allocations)
+add_test(NAME test_normals_allocations COMMAND test_normals_allocations)
