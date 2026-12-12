@@ -880,6 +880,21 @@ class PooledAllocator
         }
     }
 
+    /** Parks standard-size blocks until at least `bytes` are spare */
+    void reserve(const size_t bytes)
+    {
+        size_t spare = 0;
+        for (void* b = spare_; b != nullptr; b = *(static_cast<void**>(b)))
+            spare += BLOCKSIZE;
+        for (; spare < bytes; spare += BLOCKSIZE)
+        {
+            void* m = ::malloc(BLOCKSIZE + WORDSIZE);
+            if (!m) throw std::bad_alloc();
+            *(static_cast<void**>(m)) = spare_;
+            spare_                    = m;
+        }
+    }
+
     /** Releases all allocated memory chunks, keeping standard-size ones */
     void free_all()
     {

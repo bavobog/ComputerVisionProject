@@ -56,6 +56,7 @@ int main(int argc, char** argv) {
     ImlsMatcher matcher(ImlsConfig{}, 9 * kSamplesPerList);
     MapManager map(kMapScans, kMaxScanPoints);
     std::vector<Eigen::Isometry3d> poses;
+    poses.reserve(frames > 0 ? frames : 0);
 
     // Task A's KD-Tree is rebuilt in place for every scan so its buffers are reused
     PointCloud cloud;
@@ -63,6 +64,7 @@ int main(int argc, char** argv) {
     PointCloudAdaptor adaptor(cloud);
     KDTree tree(3, adaptor, nanoflann::KDTreeSingleIndexAdaptorParams(10, nanoflann::KDTreeSingleIndexAdaptorFlags::SkipInitialBuildIndex));
     tree.vAcc_.reserve(kMaxScanPoints);
+    tree.pool_.reserve(kMaxScanPoints * 16); // its nodes take at most 12 bytes per point on KITTI
     SmallObjectWorkspace smallObjects(kMaxScanPoints);
 
     std::vector<Point3D> scan;
@@ -73,10 +75,15 @@ int main(int argc, char** argv) {
     std::vector<Point3D> samples;
     samples.reserve(9 * kSamplesPerList);
 
+    std::string path;
+    path.reserve(sequenceDir.size() + 32);
+
     for (int frame = 0; frame < frames; ++frame) {
         char name[32];
         std::snprintf(name, sizeof name, "/velodyne/%06d.bin", frame);
-        kittiLoader(sequenceDir + name, cloud);
+        path.assign(sequenceDir);
+        path += name;
+        kittiLoader(path, cloud);
         tree.buildIndex();
         removeSmallObjects(cloud, tree, smallObjects);
         toPoints(cloud, scan);

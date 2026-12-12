@@ -4,7 +4,7 @@
 SmallObjectWorkspace::SmallObjectWorkspace(size_t max_points) {
     data.reserve(max_points);
     ground.reserve(max_points);
-    matches.reserve(4096); // radius-search results per point; grows if a search finds more
+    matches.reserve(16384); // radius-search results per point, at most about 6k on KITTI; grows if a search finds more
     visited.reserve(max_points);
     clusters.points.reserve(max_points);
     clusters.offsets.reserve(max_points + 1);

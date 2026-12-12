@@ -11,7 +11,7 @@ namespace {
 
 constexpr double kMinNormalNormSq = 1e-12;
 constexpr double kEigenRelTol = 1e-9;
-constexpr size_t kNeighborReserve = 4096; // radius-search results per query; grows if a query finds more
+constexpr size_t kNeighborReserve = 4096; // radius-search results per query, at most about 2.3k on KITTI; grows if a query finds more
 
 } // namespace
 

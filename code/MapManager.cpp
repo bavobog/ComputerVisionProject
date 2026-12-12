@@ -17,6 +17,7 @@ MapManager::MapManager(int max_scans, size_t max_points_per_scan)
     adaptor_->ring = map_points_.data();
     adaptor_->capacity = map_points_.size();
     kd_tree_->vAcc_.reserve(map_points_.size());
+    kd_tree_->pool_.reserve(map_points_.size() * 24); // its nodes take at most 18 bytes per point on KITTI
 }
 
 void MapManager::addScan(const std::vector<Point3D>& scan_in_world) {

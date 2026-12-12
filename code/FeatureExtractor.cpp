@@ -16,6 +16,7 @@ FeatureExtractor::FeatureExtractor(int s_samples_per_list, double r_outlier_max,
       knn_indices_(omp_get_max_threads(), std::vector<uint32_t>(10)),
       knn_dists_(omp_get_max_threads(), std::vector<double>(10)) {
     scan_tree_->vAcc_.reserve(max_scan_points);
+    scan_tree_->pool_.reserve(max_scan_points * 24); // its nodes take at most 18 bytes per point on KITTI
     all_scores_.reserve(max_scan_points);
     sorted_indices_.reserve(max_scan_points);
 }
