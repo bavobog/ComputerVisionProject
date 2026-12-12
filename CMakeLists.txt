@@ -62,6 +62,16 @@ target_link_libraries(imls PUBLIC
         OpenMP::OpenMP_CXX
 )
 
+# Allocation measurement: replaces global operator new, so only the bench and the allocation
+# guard tests link it, never imls.
+add_library(allocCounter STATIC
+        code/bench/AllocCounter.h
+        code/bench/AllocCounter.cpp
+)
+target_include_directories(allocCounter PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}
+)
+
 add_executable(test_features
         code/test/test_featureExtractor.cpp
 )
@@ -82,8 +92,14 @@ add_executable(test_kitti_loader
 )
 target_link_libraries(test_kitti_loader PRIVATE imls)
 
+add_executable(test_alloc_counter
+        code/test/test_allocCounter.cpp
+)
+target_link_libraries(test_alloc_counter PRIVATE allocCounter)
+
 enable_testing()
 add_test(NAME test_features COMMAND test_features)
 add_test(NAME test_imls_matcher COMMAND test_imls_matcher)
 add_test(NAME test_kitti_poses COMMAND test_kitti_poses)
 add_test(NAME test_kitti_loader COMMAND test_kitti_loader)
+add_test(NAME test_alloc_counter COMMAND test_alloc_counter)
