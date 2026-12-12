@@ -16,7 +16,6 @@ PointCloud kittiLoader(const std::string& filename) {
 
     // load point cloud
     FILE *stream;
-    stream = fopen (filename.c_str(),"rb");
     stream = fopen(filename.c_str(), "rb");
 
     if (stream == nullptr) {
@@ -24,6 +23,7 @@ PointCloud kittiLoader(const std::string& filename) {
         throw std::runtime_error("Could not open file");
     }
     num = fread(data,sizeof(float),num,stream)/4;
+    point_cloud.points.reserve(num);
     for (int32_t i=0; i<num; i++) {
     point_cloud.points.push_back(tPoint{*px,*py,*pz,*pr});
     px+=4; py+=4; pz+=4; pr+=4;
