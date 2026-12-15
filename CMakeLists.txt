@@ -74,6 +74,11 @@ add_executable(slam
 )
 target_link_libraries(slam PRIVATE imls)
 
+add_executable(export_ground
+        code/export_ground.cpp
+)
+target_link_libraries(export_ground PRIVATE imls)
+
 add_executable(test_features
         code/test/test_features.cpp
 )

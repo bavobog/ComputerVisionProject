@@ -22,5 +22,13 @@ plot-scan seq="0" frame="0":
     python3 tools/plot.py scan "{{data_dir}}/kitti/$(printf %02d {{seq}})/velodyne/$(printf %06d {{frame}}).bin" \
         "out/scan_$(printf %02d_%06d {{seq}} {{frame}}).png"
 
+# Label one cached scan's ground and small objects and show them in open3d, e.g. `just ground 0 0`.
+ground seq="0" frame="0": (build "Release")
+    just data {{seq}} {{frame}}:$(({{frame}} + 1))
+    mkdir -p out
+    build/Release/export_ground "{{data_dir}}/kitti/$(printf %02d {{seq}})/velodyne/$(printf %06d {{frame}}).bin" \
+        "out/ground_$(printf %02d_%06d {{seq}} {{frame}}).txt"
+    python3 tools/visualize_ground.py "out/ground_$(printf %02d_%06d {{seq}} {{frame}}).txt"
+
 clean:
     rm -rf build out
