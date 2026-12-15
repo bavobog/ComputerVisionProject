@@ -17,7 +17,7 @@
 namespace {
 
 const int kMapScans = 100;
-const size_t kMaxScanPoints = 130000; // KITTI HDL-64 scans have at most about 125k points
+const size_t kMaxScanPoints = 130000; // MapManager::addScan throws for a scan with more points after small-object removal
 const int kSamplesPerList = 100;
 const double kOutlierRadius = 0.20;
 
