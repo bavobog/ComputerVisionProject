@@ -87,7 +87,7 @@ add_executable(test_kitti_loader
 target_link_libraries(test_kitti_loader PRIVATE imls)
 
 add_executable(test_map_manager
-        code/test/test_mapManager.cpp
+        code/test/test_map_manager.cpp
 )
 target_link_libraries(test_map_manager PRIVATE imls)
 

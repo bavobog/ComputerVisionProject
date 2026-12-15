@@ -1,7 +1,7 @@
 // MapManager keeps the last max_scans scans in a circular buffer. These checks drive the window
 // through eviction and wrap-around and look at what the queries see.
-#include "code/MapManager.h"
-#include "code/test/check.h"
+#include "MapManager.h"
+#include "check.h"
 
 #include <iostream>
 #include <stdexcept>
