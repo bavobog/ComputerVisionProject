@@ -105,7 +105,8 @@ std::array<double, 9> FeatureExtractor::computeObservabilityScores(const Point3D
 
 std::vector<Point3D> FeatureExtractor::selectObservabilitySamples(
     const std::vector<Point3D>& scan_points,
-    const MapManager& map_manager) const
+    const MapManager& map_manager,
+    const Eigen::Isometry3d& predicted_pose) const
 {
     const size_t num_points = scan_points.size();
     if (num_points == 0) return {};
@@ -133,7 +134,7 @@ std::vector<Point3D> FeatureExtractor::selectObservabilitySamples(
 
             const auto& candidate = scan_points[idx];
 
-            if (map_manager.isEmpty() || map_manager.hasCloseNeighbor(candidate.position, r_max_)) {
+            if (map_manager.isEmpty() || map_manager.hasCloseNeighbor(predicted_pose * candidate.position, r_max_)) {
                 selected_samples.push_back(candidate);
                 collected++;
             }

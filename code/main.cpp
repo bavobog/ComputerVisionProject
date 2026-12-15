@@ -74,7 +74,7 @@ int main(int argc, char** argv) {
         if (frame > 0) {
             const Eigen::Isometry3d guess =
                 frame > 1 ? predictNextPose(poses[frame - 2], poses[frame - 1]) : poses[frame - 1];
-            pose = matcher.match(map, extractor.selectObservabilitySamples(scan, map), guess).pose;
+            pose = matcher.match(map, extractor.selectObservabilitySamples(scan, map, guess), guess).pose;
         }
         poses.push_back(pose);
         map.addScan(transformScan(scan, pose));
