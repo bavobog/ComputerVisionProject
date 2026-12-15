@@ -85,7 +85,7 @@ add_executable(test_imls_matcher
 target_link_libraries(test_imls_matcher PRIVATE imls)
 
 add_executable(test_kitti_loader
-        code/test/test_kittiLoader.cpp
+        code/test/test_kitti_loader.cpp
 )
 target_link_libraries(test_kitti_loader PRIVATE imls)
 

@@ -1,5 +1,4 @@
 #include "SmallObjectRemoval.h"
-#include <iostream>
 
 SmallObjectWorkspace::SmallObjectWorkspace(size_t max_points) {
     data.reserve(max_points);
@@ -10,14 +9,12 @@ SmallObjectWorkspace::SmallObjectWorkspace(size_t max_points) {
     clusters.offsets.reserve(max_points + 1);
 }
 
-void removeSmallObjects(PointCloud& point_cloud, const KDTree& tree, SmallObjectWorkspace& workspace) {
-    std::vector<GroundDetectionData>& data = workspace.data;
-    data.assign(point_cloud.points.size(), GroundDetectionData());
-    detectGround(point_cloud, data, tree, workspace.ground);
-    clusterPoints(point_cloud, data, workspace.clusters, tree, workspace.matches, workspace.visited);
-    detectSmallObjects(point_cloud, data, workspace.clusters);
-    filterSmallObjects(point_cloud, data);
-}
+namespace {
+
+// Clusters smaller than this in every dimension are small objects (m)
+constexpr float kSmallObjectMaxSizeX = 14.0f;
+constexpr float kSmallObjectMaxSizeY = 14.0f;
+constexpr float kSmallObjectMaxSizeZ = 4.0f;
 
 void clusterPoints(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, Clusters& clusters, const KDTree& tree, std::vector<nanoflann::ResultItem<size_t, float>>& matches, std::vector<bool>& visited) {
 
@@ -35,9 +32,9 @@ void clusterPoints(const PointCloud& point_cloud, std::vector<GroundDetectionDat
         size_t queue_head = clusters.points.size();
 
         clusters.points.push_back(i);
-        visited[i] = true; 
+        visited[i] = true;
 
-        while(queue_head < clusters.points.size()) {
+        while (queue_head < clusters.points.size()) {
 
             float query[3]; // Coordinates of point
 
@@ -46,25 +43,26 @@ void clusterPoints(const PointCloud& point_cloud, std::vector<GroundDetectionDat
             query[0] = point_cloud.points[current_idx].x;
             query[1] = point_cloud.points[current_idx].y;
             query[2] = point_cloud.points[current_idx].z;
-            
+
             tree.radiusSearch(query, radius*radius, matches);
 
             for (size_t j = 0; j < matches.size(); j++) {
 
                 size_t idx = matches[j].first;
-                if(data[idx].isGround || visited[idx]) {
+                if (data[idx].isGround || visited[idx]) {
                     continue;
                 }
-                
+
                 visited[idx] = true;
                 clusters.points.push_back(idx);
             }
-        } 
+        }
         clusters.offsets.push_back(clusters.points.size());
     }
 }
 
-void detectSmallObjects(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, const Clusters& clusters) {
+// Marks the points of every cluster that fits the small-object box; returns how many it marked
+size_t detectSmallObjects(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, const Clusters& clusters) {
 
     for (size_t c = 0; c < clusters.size(); c++) {
 
@@ -103,7 +101,7 @@ void detectSmallObjects(const PointCloud& point_cloud, std::vector<GroundDetecti
         float size_y = max_y - min_y;
         float size_z = max_z - min_z;
 
-        if (size_x < 14.0f && size_y < 14.0f && size_z < 4.0f) {
+        if (size_x < kSmallObjectMaxSizeX && size_y < kSmallObjectMaxSizeY && size_z < kSmallObjectMaxSizeZ) {
             for (size_t k = cluster_begin; k < cluster_end; k++) {
                 data[clusters.points[k]].isSmallObject = true;
             }
@@ -117,9 +115,7 @@ void detectSmallObjects(const PointCloud& point_cloud, std::vector<GroundDetecti
             removed_points++;
         }
     }
-    std::cout << "Number of clusters: " << clusters.size() << std::endl;
-    std::cout << "Removed points: " << removed_points << std::endl;
-    std::cout << "Removed percentage: " << 100.0f * removed_points / data.size() << "%" << std::endl;
+    return removed_points;
 }
 
 void filterSmallObjects(PointCloud& point_cloud, const std::vector<GroundDetectionData>& data) {
@@ -135,4 +131,25 @@ void filterSmallObjects(PointCloud& point_cloud, const std::vector<GroundDetecti
     }
 
     point_cloud.points.resize(kept);
+}
+
+} // namespace
+
+SmallObjectStats detectGroundAndSmallObjects(const PointCloud& point_cloud, const KDTree& tree, SmallObjectWorkspace& workspace) {
+    std::vector<GroundDetectionData>& data = workspace.data;
+    data.assign(point_cloud.points.size(), GroundDetectionData());
+
+    SmallObjectStats stats;
+    stats.points = point_cloud.points.size();
+    stats.ground = detectGround(point_cloud, data, tree, workspace.ground);
+    clusterPoints(point_cloud, data, workspace.clusters, tree, workspace.matches, workspace.visited);
+    stats.clusters = workspace.clusters.size();
+    stats.removed_points = detectSmallObjects(point_cloud, data, workspace.clusters);
+    return stats;
+}
+
+SmallObjectStats removeSmallObjects(PointCloud& point_cloud, const KDTree& tree, SmallObjectWorkspace& workspace) {
+    const SmallObjectStats stats = detectGroundAndSmallObjects(point_cloud, tree, workspace);
+    filterSmallObjects(point_cloud, workspace.data);
+    return stats;
 }

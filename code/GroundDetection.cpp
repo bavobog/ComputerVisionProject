@@ -1,13 +1,38 @@
 #include "GroundDetection.h"
-#include <iostream>
-#include <cmath>
-#include <algorithm>
-#include <stdexcept>
-#include <fstream>
 
+#include <algorithm>
+#include <cmath>
+#include <fstream>
+#include <stdexcept>
+
+namespace {
+
+constexpr float kPi = 3.14159265f;
+
+// Two normals within 30 degrees of each other belong to the same surface
+const float kMinNormalDot = std::cos(30.0f * kPi / 180.0f);
+
+// Local planarity: accepted neighbors closer than this to the fitted plane are inliers (m)
+constexpr float kPlanarityGamma = 0.05f;
+
+// Seed selection
+constexpr float kSeedMinNormalZ = 0.98f;        // the seed's plane must be this close to horizontal
+constexpr float kSeedMinHeight = -3.0f;         // seed height range relative to the sensor (m)
+constexpr float kSeedMaxHeight = -1.3f;
+constexpr float kSeedMaxPlaneDistance = 0.05f;  // the seed must lie this close to its own plane (m)
+constexpr float kSeedSearchRadii[] = {10.0f, 20.0f, 40.0f, 100.0f}; // searched in turn (m)
+constexpr int kMaxSeedAttemptsPerRadius = 20;
+
+// Region growing
+constexpr float kVoxelSize = 2.0f;              // m
+constexpr float kRegionGamma = 0.15f;           // ground points lie this close to the region's plane (m)
+constexpr size_t kMinRegionSize = 100;          // smaller regions are rejected
+constexpr float kRegionMinNormalZ = 0.9f;       // the final plane must be at least this horizontal
+
+} // namespace
 
 void GroundDetectionWorkspace::reserve(size_t max_points) {
-    accepted_neighbours.reserve(N_NEIGHBOURS);
+    accepted_neighbors.reserve(kNumNeighbors);
     voxels.entries.reserve(max_points);
     voxels.visited.reserve(max_points);
     attempted_seeds.reserve(max_points);
@@ -15,10 +40,10 @@ void GroundDetectionWorkspace::reserve(size_t max_points) {
     voxel_queue.reserve(max_points);
 }
 
-void findNeighbours(const PointCloud& point_cloud,  std::vector<GroundDetectionData>& data, const KDTree& tree) {
+void findNeighbors(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, const KDTree& tree) {
 
-    size_t indices[N_NEIGHBOURS+1]; // output array for neighbour indices 51 because point itself also included in search
-    float distances[N_NEIGHBOURS+1]; // output array for distances
+    size_t indices[kNumNeighbors + 1]; // the search also returns the point itself
+    float squared_distances[kNumNeighbors + 1];
     float query[3]; // Coordinates of point
 
     for (size_t i = 0; i < point_cloud.points.size(); i++) {
@@ -27,63 +52,60 @@ void findNeighbours(const PointCloud& point_cloud,  std::vector<GroundDetectionD
         query[1] = point_cloud.points[i].y;
         query[2] = point_cloud.points[i].z;
 
-        size_t found = tree.knnSearch(query, N_NEIGHBOURS+1, indices, distances);
-        if (found < N_NEIGHBOURS + 1) {
-            throw std::runtime_error("Not enough neighbours found");
+        size_t found = tree.knnSearch(query, kNumNeighbors + 1, indices, squared_distances);
+        if (found < kNumNeighbors + 1) {
+            throw std::runtime_error("Not enough neighbors found");
         }
-        const float pi = 3.14159265;
 
-        for (size_t j = 0; j < N_NEIGHBOURS; j++) {
-               data[i].neighbours[j] = indices[j+1]; 
-               data[i].distances[j] = distances[j+1]; 
+        for (size_t j = 0; j < kNumNeighbors; j++) {
+            data[i].neighbors[j] = indices[j + 1];
+            data[i].squared_distances[j] = squared_distances[j + 1];
         }
-        data[i].density = N_NEIGHBOURS / (pi*data[i].distances[N_NEIGHBOURS-1]); 
+        data[i].density = kNumNeighbors / (kPi * data[i].squared_distances[kNumNeighbors - 1]);
     }
 }
 
-void computeNormals(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data,  size_t idx_point, bool filter) {
-    float weights[N_NEIGHBOURS];
+void computeNormals(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, size_t idx_point, bool filter) {
+    float weights[kNumNeighbors];
     float sum_weights = 0;
     Eigen::Vector3f barycenter = Eigen::Vector3f::Zero();
-    bool accepted[N_NEIGHBOURS];
-    size_t idx_neighbour;
-    const float pi = 3.14159265;
-    
-    for (int i = 0; i < N_NEIGHBOURS; i++) {
-        if (filter) {
-            idx_neighbour = data[idx_point].neighbours[i];
-            accepted[i] = std::abs(data[idx_point].normal.dot(data[idx_neighbour].normal)) > std::cos(30*pi/180); // Must be in radians   
-        }
+    bool accepted[kNumNeighbors];
+    size_t idx_neighbor;
 
+    for (size_t i = 0; i < kNumNeighbors; i++) {
+        if (filter) {
+            idx_neighbor = data[idx_point].neighbors[i];
+            accepted[i] = std::abs(data[idx_point].normal.dot(data[idx_neighbor].normal)) > kMinNormalDot;
+        }
         else {
-            accepted[i] = true;    
+            accepted[i] = true;
         }
     }
 
-    for (int i = 0; i < N_NEIGHBOURS; i++) {
+    for (size_t i = 0; i < kNumNeighbors; i++) {
 
         if (!accepted[i]) {
             continue;
         }
 
-        weights[i] =  std::exp(-2*(data[idx_point].distances[i]/data[idx_point].distances[N_NEIGHBOURS-1]));
+        weights[i] = std::exp(-2 * (data[idx_point].squared_distances[i] / data[idx_point].squared_distances[kNumNeighbors - 1]));
 
-        idx_neighbour = data[idx_point].neighbours[i];
-        Eigen::Vector3f p(point_cloud.points[idx_neighbour].x, point_cloud.points[idx_neighbour].y, point_cloud.points[idx_neighbour].z);
-        
+        idx_neighbor = data[idx_point].neighbors[i];
+        Eigen::Vector3f p(point_cloud.points[idx_neighbor].x, point_cloud.points[idx_neighbor].y, point_cloud.points[idx_neighbor].z);
+
         sum_weights += weights[i];
-        barycenter += weights[i]*p;
+        barycenter += weights[i] * p;
     }
 
     barycenter = barycenter / sum_weights;
     Eigen::Matrix3f covariance = Eigen::Matrix3f::Zero();
 
-    for (int i = 0; i < N_NEIGHBOURS; i++) {
+    for (size_t i = 0; i < kNumNeighbors; i++) {
         if (!accepted[i]) {
             continue;
         }
-        idx_neighbour = data[idx_point].neighbours[i];
-        Eigen::Vector3f p(point_cloud.points[idx_neighbour].x, point_cloud.points[idx_neighbour].y, point_cloud.points[idx_neighbour].z); 
+        idx_neighbor = data[idx_point].neighbors[i];
+        Eigen::Vector3f p(point_cloud.points[idx_neighbor].x, point_cloud.points[idx_neighbor].y, point_cloud.points[idx_neighbor].z);
         Eigen::Vector3f diff = p - barycenter;
 
         covariance += weights[i] * diff * diff.transpose();
@@ -94,38 +116,35 @@ void computeNormals(const PointCloud& point_cloud, std::vector<GroundDetectionDa
         data[idx_point].filtered_normal = solver.eigenvectors().col(0);
         data[idx_point].d = -data[idx_point].filtered_normal.dot(barycenter);
     }
-
     else {
         data[idx_point].normal = solver.eigenvectors().col(0);
     }
 }
 
-void computeLocalPlanarity(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, size_t idx_point, std::vector<size_t>& accepted_neighbours) {
-    const float gamma = 0.05;
-    size_t idx_neighbour;
-    accepted_neighbours.clear();
-    const float pi = 3.14159265;
-    
-    for (int i = 0; i < N_NEIGHBOURS; i++) {
-        idx_neighbour = data[idx_point].neighbours[i];
-        if (std::abs(data[idx_point].filtered_normal.dot(data[idx_neighbour].filtered_normal)) > std::cos(30*pi/180)) {
-            accepted_neighbours.push_back(idx_neighbour);
-        } 
+void computeLocalPlanarity(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, size_t idx_point, std::vector<size_t>& accepted_neighbors) {
+    size_t idx_neighbor;
+    accepted_neighbors.clear();
+
+    for (size_t i = 0; i < kNumNeighbors; i++) {
+        idx_neighbor = data[idx_point].neighbors[i];
+        if (std::abs(data[idx_point].filtered_normal.dot(data[idx_neighbor].filtered_normal)) > kMinNormalDot) {
+            accepted_neighbors.push_back(idx_neighbor);
+        }
     }
 
-    if (accepted_neighbours.size() < 3) {
+    if (accepted_neighbors.size() < 3) {
         data[idx_point].planarity_score = 0;
         return;
     }
 
-    fitPlane(point_cloud, accepted_neighbours, data[idx_point].plane_normal, data[idx_point].d);
+    fitPlane(point_cloud, accepted_neighbors, data[idx_point].plane_normal, data[idx_point].d);
 
     int count = 0;
 
-    for (size_t i : accepted_neighbours) {
-        Eigen::Vector3f p(point_cloud.points[i].x, point_cloud.points[i].y, point_cloud.points[i].z); 
+    for (size_t i : accepted_neighbors) {
+        Eigen::Vector3f p(point_cloud.points[i].x, point_cloud.points[i].y, point_cloud.points[i].z);
         float distance = std::abs(data[idx_point].plane_normal.dot(p) + data[idx_point].d);
-        if (distance < gamma) {
+        if (distance < kPlanarityGamma) {
             count++;
         }
     }
@@ -136,13 +155,13 @@ void voxelDecomposition(const PointCloud& point_cloud, VoxelGrid& voxels, float 
     voxels.entries.clear();
     for (size_t i = 0; i < point_cloud.points.size(); i++) {
 
-            VoxelCoordinates v;
+        VoxelCoordinates v;
 
-            v.x = std::floor(point_cloud.points[i].x / voxel_size);
-            v.y = std::floor(point_cloud.points[i].y / voxel_size);
-            v.z = std::floor(point_cloud.points[i].z / voxel_size);
+        v.x = std::floor(point_cloud.points[i].x / voxel_size);
+        v.y = std::floor(point_cloud.points[i].y / voxel_size);
+        v.z = std::floor(point_cloud.points[i].z / voxel_size);
 
-            voxels.entries.push_back(VoxelEntry{v, i});
+        voxels.entries.push_back(VoxelEntry{v, i});
     }
 
     std::sort(voxels.entries.begin(), voxels.entries.end(), [](const VoxelEntry& a, const VoxelEntry& b) {
@@ -212,20 +231,16 @@ void fitPlane(const PointCloud& point_cloud, const std::vector<size_t>& idx_poin
 
 size_t seedSelection(const PointCloud& point_cloud, const std::vector<GroundDetectionData>& data, const std::vector<bool>& attempted_seeds, float max_radius) {
 
-    const float min_vertical_component = 0.98f;
-    const float min_height = -3.0f;
-    const float max_height = -1.3f;
-
     float best_score = 0.0f;
     size_t idx_seed = point_cloud.points.size();
 
     for (size_t i = 0; i < point_cloud.points.size(); i++) {
 
-        if (data[i].isGround || attempted_seeds[i]) { 
+        if (data[i].isGround || attempted_seeds[i]) {
             continue;
         }
 
-        if (std::abs(data[i].plane_normal.z()) < min_vertical_component) {
+        if (std::abs(data[i].plane_normal.z()) < kSeedMinNormalZ) {
             continue;
         }
 
@@ -237,7 +252,7 @@ size_t seedSelection(const PointCloud& point_cloud, const std::vector<GroundDete
             continue;
         }
 
-        if (z < min_height || z > max_height) {
+        if (z < kSeedMinHeight || z > kSeedMaxHeight) {
             continue;
         }
 
@@ -245,7 +260,7 @@ size_t seedSelection(const PointCloud& point_cloud, const std::vector<GroundDete
 
         float distance = std::abs(data[i].plane_normal.dot(p) + data[i].d);
 
-        if (distance > 0.05f) { // Might be unnecesary
+        if (distance > kSeedMaxPlaneDistance) {
             continue;
         }
 
@@ -260,17 +275,10 @@ size_t seedSelection(const PointCloud& point_cloud, const std::vector<GroundDete
 
 size_t growGroundRegion(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, VoxelGrid& voxels, float voxel_size, size_t idx_seed, std::vector<size_t>& ground_points, std::vector<VoxelCoordinates>& voxel_queue) {
 
-    const float gamma = 0.15f;
-    const float min_normal_dot = std::cos(30.0f * 3.14159265f / 180.0f);
-
-    const size_t min_region_size = 100;
-
     VoxelCoordinates seed_voxel;
 
     seed_voxel.x = std::floor(point_cloud.points[idx_seed].x / voxel_size);
-
     seed_voxel.y = std::floor(point_cloud.points[idx_seed].y / voxel_size);
-
     seed_voxel.z = std::floor(point_cloud.points[idx_seed].z / voxel_size);
 
     Eigen::Vector3f plane_normal = data[idx_seed].plane_normal;
@@ -292,7 +300,7 @@ size_t growGroundRegion(const PointCloud& point_cloud, std::vector<GroundDetecti
         float distance = std::abs(plane_normal.dot(p) + d);
         float normal_dot = std::abs(plane_normal.dot(data[idx].filtered_normal));
 
-        if (distance < gamma && normal_dot > min_normal_dot) {
+        if (distance < kRegionGamma && normal_dot > kMinNormalDot) {
             ground_points.push_back(idx);
         }
     }
@@ -304,7 +312,7 @@ size_t growGroundRegion(const PointCloud& point_cloud, std::vector<GroundDetecti
     // Refit initial plane
     fitPlane(point_cloud, ground_points, plane_normal, d);
 
-    voxel_queue.clear(); // Voxels whose neighbours still need to be explored
+    voxel_queue.clear(); // Voxels whose neighbors still need to be explored
     size_t queue_head = 0;
     voxels.visited.assign(voxels.entries.size(), false);
 
@@ -324,27 +332,27 @@ size_t growGroundRegion(const PointCloud& point_cloud, std::vector<GroundDetecti
                         continue;
                     }
 
-                    VoxelCoordinates neighbour;
+                    VoxelCoordinates neighbor;
 
-                    neighbour.x = current_voxel.x + dx;
-                    neighbour.y = current_voxel.y + dy;
-                    neighbour.z = current_voxel.z + dz;
+                    neighbor.x = current_voxel.x + dx;
+                    neighbor.y = current_voxel.y + dy;
+                    neighbor.z = current_voxel.z + dz;
 
-                    const size_t neighbour_entry = findVoxel(voxels, neighbour);
+                    const size_t neighbor_entry = findVoxel(voxels, neighbor);
 
-                    if (neighbour_entry == voxels.entries.size()) { // Check if voxel exists
+                    if (neighbor_entry == voxels.entries.size()) { // Check if voxel exists
                         continue;
                     }
 
-                    if (voxels.visited[neighbour_entry]) {
+                    if (voxels.visited[neighbor_entry]) {
                         continue;
                     }
 
-                    voxels.visited[neighbour_entry] = true;
+                    voxels.visited[neighbor_entry] = true;
 
                     int accepted_points = 0;
 
-                    for (size_t e = neighbour_entry; e < voxels.entries.size() && voxels.entries[e].voxel == neighbour; e++) {
+                    for (size_t e = neighbor_entry; e < voxels.entries.size() && voxels.entries[e].voxel == neighbor; e++) {
                         size_t idx = voxels.entries[e].point;
 
                         if (data[idx].isGround) {
@@ -357,7 +365,7 @@ size_t growGroundRegion(const PointCloud& point_cloud, std::vector<GroundDetecti
 
                         float normal_dot = std::abs(plane_normal.dot(data[idx].filtered_normal));
 
-                        if (distance < gamma && normal_dot > min_normal_dot) {
+                        if (distance < kRegionGamma && normal_dot > kMinNormalDot) {
 
                             ground_points.push_back(idx);
                             accepted_points++;
@@ -366,7 +374,7 @@ size_t growGroundRegion(const PointCloud& point_cloud, std::vector<GroundDetecti
 
                     if (accepted_points > 0) {
 
-                        voxel_queue.push_back(neighbour);
+                        voxel_queue.push_back(neighbor);
 
                         fitPlane(point_cloud, ground_points, plane_normal, d);
                     }
@@ -376,12 +384,12 @@ size_t growGroundRegion(const PointCloud& point_cloud, std::vector<GroundDetecti
     }
 
     // Reject regions that are too small
-    if (ground_points.size() < min_region_size) { // Don't know if necessary
+    if (ground_points.size() < kMinRegionSize) {
         return 0;
     }
 
     // Reject regions with an excessively inclined final plane, still relatively horizontal
-    if (std::abs(plane_normal.z()) < 0.9f) {
+    if (std::abs(plane_normal.z()) < kRegionMinNormalZ) {
         return 0;
     }
 
@@ -393,23 +401,16 @@ size_t growGroundRegion(const PointCloud& point_cloud, std::vector<GroundDetecti
     return ground_points.size();
 }
 
-void voxelGrowing(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, float voxel_size, GroundDetectionWorkspace& workspace) {
+GroundStats voxelGrowing(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, float voxel_size, GroundDetectionWorkspace& workspace) {
 
     std::vector<bool>& attempted_seeds = workspace.attempted_seeds;
     attempted_seeds.assign(point_cloud.points.size(), false);
 
-    const float search_radii[] = {10.0f, 20.0f, 40.0f, 100.0f};
+    GroundStats stats;
 
-    const int max_attempts_per_radius = 20;
+    for (float radius : kSeedSearchRadii) {
 
-    size_t total_ground_points = 0;
-    int region_count = 0;
-
-    for (float radius : search_radii) {
-
-        std::cout << "Searching seeds within " << radius << " m" << std::endl;
-
-        for (int attempt = 0; attempt < max_attempts_per_radius; attempt++) {
+        for (int attempt = 0; attempt < kMaxSeedAttemptsPerRadius; attempt++) {
 
             size_t idx_seed = seedSelection(point_cloud, data, attempted_seeds, radius);
 
@@ -427,52 +428,39 @@ void voxelGrowing(const PointCloud& point_cloud, std::vector<GroundDetectionData
                 continue;
             }
 
-            region_count++;
-            total_ground_points += new_ground_points;
-
-            std::cout << "Region " << region_count << ": " << new_ground_points << " ground points" << std::endl;
+            stats.regions++;
+            stats.points += new_ground_points;
         }
     }
 
-    std::cout << "Number of ground regions: " << region_count << std::endl;
-
-    std::cout << "Total ground points: " << total_ground_points << std::endl;
-
-    std::cout << "Ground percentage: " << 100.0f * total_ground_points/ point_cloud.points.size() << "%" << std::endl;
+    return stats;
 }
 
-void detectGround(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, const KDTree& tree, GroundDetectionWorkspace& workspace) {
-    std::cout << "Finding neighbours..." << std::endl;
-    findNeighbours(point_cloud, data, tree);
+GroundStats detectGround(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, const KDTree& tree, GroundDetectionWorkspace& workspace) {
+    findNeighbors(point_cloud, data, tree);
 
-    std::cout << "Computing normals..." << std::endl;
-    for (int i = 0; i < point_cloud.points.size(); i++) {
-        computeNormals(point_cloud, data, i, false); // Non filtered normal 
+    for (size_t i = 0; i < point_cloud.points.size(); i++) {
+        computeNormals(point_cloud, data, i, false); // Non filtered normal
     }
 
-    std::cout << "Computing filtered normals..." << std::endl;
-    for (int i = 0; i < point_cloud.points.size(); i++) {
-        computeNormals(point_cloud, data, i, true); // Filtered normal 
+    for (size_t i = 0; i < point_cloud.points.size(); i++) {
+        computeNormals(point_cloud, data, i, true); // Filtered normal
     }
 
-    std::cout << "Computing local planarity..." << std::endl;
-    for (int i = 0; i < point_cloud.points.size(); i++) {
-        computeLocalPlanarity(point_cloud, data, i, workspace.accepted_neighbours);
+    for (size_t i = 0; i < point_cloud.points.size(); i++) {
+        computeLocalPlanarity(point_cloud, data, i, workspace.accepted_neighbors);
     }
 
-    std::cout << "Voxel decomposition..." << std::endl;
-    float voxel_size = 2;
-
-    voxelDecomposition(point_cloud, workspace.voxels, voxel_size);
-    std::cout << "Number of voxels: " << workspace.voxels.num_voxels << std::endl;
-    std::cout << "Selecting ground seed..." << std::endl;
-    voxelGrowing(point_cloud, data, voxel_size, workspace);
-    
+    voxelDecomposition(point_cloud, workspace.voxels, kVoxelSize);
+    return voxelGrowing(point_cloud, data, kVoxelSize, workspace);
 }
 
-void exportGround(const PointCloud& point_cloud, const std::vector<GroundDetectionData>& data) {
+void exportGround(const PointCloud& point_cloud, const std::vector<GroundDetectionData>& data, const std::string& path) {
 
-    std::ofstream file("ground_detection.txt");
+    std::ofstream file(path);
+    if (!file) {
+        throw std::runtime_error("Could not open " + path);
+    }
 
     for (size_t i = 0; i < point_cloud.points.size(); i++) {
 
@@ -482,6 +470,4 @@ void exportGround(const PointCloud& point_cloud, const std::vector<GroundDetecti
              << data[i].isGround << " "
              << data[i].isSmallObject << "\n";
     }
-
-    file.close();
 }

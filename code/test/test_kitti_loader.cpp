@@ -1,6 +1,6 @@
-// Characterization test: pins the current behaviour of Task A's kittiLoader.
-#include "code/PointCloud.h"
-#include "code/test/check.h"
+// Characterization test: pins the current behavior of loadKittiScan.
+#include "PointCloud.h"
+#include "check.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -20,7 +20,7 @@ void writeFloats(const fs::path& path, const std::vector<float>& values, size_t 
     for (size_t i = 0; i < extraBytes; ++i) file.put('\0');
 }
 
-bool samePoint(const tPoint& p, float x, float y, float z, float reflectance) {
+bool samePoint(const KittiPoint& p, float x, float y, float z, float reflectance) {
     return p.x == x && p.y == y && p.z == z && p.reflectance == reflectance;
 }
 
@@ -28,7 +28,7 @@ void testRecordsAndReflectance(const fs::path& dir) {
     const fs::path bin = dir / "two.bin";
     writeFloats(bin, {1, 2, 3, 0.5f, -4, 5.5f, -6, 0.1f});
 
-    PointCloud cloud = kittiLoader(bin.string());
+    PointCloud cloud = loadKittiScan(bin.string());
     CHECK(cloud.points.size() == 2);
     if (cloud.points.size() != 2) return;
     CHECK(samePoint(cloud.points[0], 1, 2, 3, 0.5f));
@@ -39,7 +39,7 @@ void testTrailingPartialRecordIsDropped(const fs::path& dir) {
     const fs::path bin = dir / "partial.bin";
     writeFloats(bin, {1, 2, 3, 4, 5, 6, 7}, 2);  // one record, then 3 floats and 2 stray bytes
 
-    PointCloud cloud = kittiLoader(bin.string());
+    PointCloud cloud = loadKittiScan(bin.string());
     CHECK(cloud.points.size() == 1);
     if (!cloud.points.empty()) CHECK(samePoint(cloud.points[0], 1, 2, 3, 4));
 }
@@ -52,14 +52,14 @@ void testReadsAtMost250kPoints(const fs::path& dir) {
     const fs::path bin = dir / "large.bin";
     writeFloats(bin, values);
 
-    PointCloud cloud = kittiLoader(bin.string());
+    PointCloud cloud = loadKittiScan(bin.string());
     CHECK(cloud.points.size() == 250000);
 }
 
 void testMissingFileThrows(const fs::path& dir) {
     bool threw = false;
     try {
-        kittiLoader((dir / "missing.bin").string());
+        loadKittiScan((dir / "missing.bin").string());
     } catch (const std::runtime_error&) {
         threw = true;
     }
@@ -69,7 +69,7 @@ void testMissingFileThrows(const fs::path& dir) {
 } // namespace
 
 int main() {
-    const fs::path dir = fs::temp_directory_path() / "imls_test_kittiLoader";
+    const fs::path dir = fs::temp_directory_path() / "imls_test_kitti_loader";
     fs::create_directories(dir);
 
     testRecordsAndReflectance(dir);

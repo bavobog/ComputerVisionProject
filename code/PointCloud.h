@@ -1,9 +1,10 @@
 #pragma once
 
+#include <string>
 #include <vector>
-#include <Eigen/Dense>
 
-struct tPoint {
+// One record of a KITTI velodyne scan
+struct KittiPoint {
     float x;
     float y;
     float z;
@@ -11,10 +12,11 @@ struct tPoint {
 };
 
 struct PointCloud {
-    std::vector<tPoint> points;
+    std::vector<KittiPoint> points;
 };
 
-
-PointCloud kittiLoader(const std::string& filename);
+// Reads at most 250k points from a KITTI .bin scan. Throws std::runtime_error if the file
+// cannot be opened.
+PointCloud loadKittiScan(const std::string& filename);
 // Same, reading into an existing cloud so its buffer is reused
-void kittiLoader(const std::string& filename, PointCloud& point_cloud);
+void loadKittiScan(const std::string& filename, PointCloud& point_cloud);

@@ -1,9 +1,9 @@
 #pragma once
 
-#include <cstddef>
 #include "PointCloud.h"
-#include <nanoflann.hpp>
+#include "nanoflann.hpp"
 
+#include <cstddef>
 
 class PointCloudAdaptor {
 private:
@@ -17,11 +17,10 @@ public:
     float kdtree_get_pt(size_t idx, size_t dim) const;
 
     template <class BBOX>
-    bool kdtree_get_bbox(BBOX& bb) const {
+    bool kdtree_get_bbox(BBOX&) const {
         return false;
     }
 };
-
 
 using KDTree = nanoflann::KDTreeSingleIndexAdaptor<
     nanoflann::L2_Simple_Adaptor<float, PointCloudAdaptor>, // L2 to use Euclidean distance

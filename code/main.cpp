@@ -1,9 +1,9 @@
-#include "code/FeatureExtractor.h"
-#include "code/ImlsMatcher.h"
-#include "code/MapManager.h"
-#include "code/PointCloud.h"
-#include "code/PointCloudAdaptor.h"
-#include "code/SmallObjectRemoval.h"
+#include "FeatureExtractor.h"
+#include "ImlsMatcher.h"
+#include "MapManager.h"
+#include "PointCloud.h"
+#include "PointCloudAdaptor.h"
+#include "SmallObjectRemoval.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -23,10 +23,9 @@ const double kOutlierRadius = 0.20;
 
 void toPoints(const PointCloud& cloud, std::vector<Point3D>& points) {
     points.clear();
-    for (const tPoint& p : cloud.points) {
+    for (const KittiPoint& p : cloud.points) {
         Point3D point;
         point.position = Eigen::Vector3d(p.x, p.y, p.z);
-        point.normal = Eigen::Vector3d::Zero();
         points.push_back(point);
     }
 }
@@ -58,7 +57,7 @@ int main(int argc, char** argv) {
     std::vector<Eigen::Isometry3d> poses;
     poses.reserve(frames > 0 ? frames : 0);
 
-    // Task A's KD-Tree is rebuilt in place for every scan so its buffers are reused
+    // The small-object removal KD-Tree is rebuilt in place for every scan so its buffers are reused
     PointCloud cloud;
     cloud.points.reserve(kMaxScanPoints);
     PointCloudAdaptor adaptor(cloud);
@@ -77,9 +76,12 @@ int main(int argc, char** argv) {
         std::snprintf(name, sizeof name, "/velodyne/%06d.bin", frame);
         path.assign(sequenceDir);
         path += name;
-        kittiLoader(path, cloud);
+        loadKittiScan(path, cloud);
         tree.buildIndex();
-        removeSmallObjects(cloud, tree, smallObjects);
+        const SmallObjectStats removal = removeSmallObjects(cloud, tree, smallObjects);
+        std::fprintf(stderr, "frame %d: %zu points, %zu ground in %zu regions, %zu clusters, %zu small-object points removed\n",
+                     frame, removal.points, removal.ground.points, removal.ground.regions, removal.clusters,
+                     removal.removed_points);
         toPoints(cloud, scan);
         extractor.computeNormalsAndPlanarity(scan);
 
@@ -87,7 +89,15 @@ int main(int argc, char** argv) {
         if (frame > 0) {
             const Eigen::Isometry3d guess =
                 frame > 1 ? predictNextPose(poses[frame - 2], poses[frame - 1]) : poses[frame - 1];
-            pose = matcher.match(map, extractor.selectObservabilitySamples(scan, map, guess), guess).pose;
+            const MatchResult icp = matcher.match(map, extractor.selectObservabilitySamples(scan, map, guess), guess);
+            pose = icp.pose;
+            if (icp.correspondences < matcher.config().min_correspondences) {
+                std::fprintf(stderr, "frame %d: warning: ICP stopped with %zu correspondences (minimum %zu) after %d iterations%s\n",
+                             frame, icp.correspondences, matcher.config().min_correspondences, icp.iterations,
+                             icp.iterations == 0 ? "; keeping the predicted pose" : "");
+            } else if (!icp.converged) {
+                std::fprintf(stderr, "frame %d: warning: ICP did not converge in %d iterations\n", frame, icp.iterations);
+            }
         }
         poses.push_back(pose);
         map.addScan(transformScan(scan, pose));

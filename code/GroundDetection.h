@@ -1,16 +1,19 @@
 #pragma once
-#include <cstddef>
+
 #include "PointCloud.h"
 #include "PointCloudAdaptor.h"
-#include <vector>
-#include <Eigen/Dense>
 
-#define N_NEIGHBOURS 50 // 50 was recommended
+#include <Eigen/Dense>
+#include <cstddef>
+#include <string>
+#include <vector>
+
+constexpr size_t kNumNeighbors = 50; // 50 was recommended
 
 struct GroundDetectionData {
     float density;
-    size_t neighbours[50];
-    float distances[50];
+    size_t neighbors[kNumNeighbors];
+    float squared_distances[kNumNeighbors]; // squared, as nanoflann's L2 metric returns them
     Eigen::Vector3f normal = Eigen::Vector3f::Zero();
     Eigen::Vector3f filtered_normal = Eigen::Vector3f::Zero();
     Eigen::Vector3f plane_normal = Eigen::Vector3f::Zero();
@@ -55,7 +58,7 @@ struct VoxelGrid {
 
 // Buffers detectGround reuses from scan to scan
 struct GroundDetectionWorkspace {
-    std::vector<size_t> accepted_neighbours;
+    std::vector<size_t> accepted_neighbors;
     VoxelGrid voxels;
     std::vector<bool> attempted_seeds;
     std::vector<size_t> ground_points;
@@ -64,14 +67,22 @@ struct GroundDetectionWorkspace {
     void reserve(size_t max_points);
 };
 
-void findNeighbours(const PointCloud& point_cloud,  std::vector<GroundDetectionData>& data, const KDTree& tree);
-void computeNormals(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data,  size_t idx_point, bool filter);
-void computeLocalPlanarity(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, size_t idx_point, std::vector<size_t>& accepted_neighbours);
+// What detectGround found in one scan
+struct GroundStats {
+    size_t regions = 0;
+    size_t points = 0;
+};
+
+void findNeighbors(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, const KDTree& tree);
+void computeNormals(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, size_t idx_point, bool filter);
+void computeLocalPlanarity(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, size_t idx_point, std::vector<size_t>& accepted_neighbors);
 void voxelDecomposition(const PointCloud& point_cloud, VoxelGrid& voxels, float voxel_size);
 size_t findVoxel(const VoxelGrid& voxels, const VoxelCoordinates& voxel);
 void fitPlane(const PointCloud& point_cloud, const std::vector<size_t>& ground_points, Eigen::Vector3f& plane_normal, float& d);
 size_t seedSelection(const PointCloud& point_cloud, const std::vector<GroundDetectionData>& data, const std::vector<bool>& attempted_seeds, float max_radius);
 size_t growGroundRegion(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, VoxelGrid& voxels, float voxel_size, size_t idx_seed, std::vector<size_t>& ground_points, std::vector<VoxelCoordinates>& voxel_queue);
-void voxelGrowing(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, float voxel_size, GroundDetectionWorkspace& workspace);
-void detectGround(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, const KDTree& tree, GroundDetectionWorkspace& workspace);
-void exportGround(const PointCloud& point_cloud, const std::vector<GroundDetectionData>& data);
+GroundStats voxelGrowing(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, float voxel_size, GroundDetectionWorkspace& workspace);
+GroundStats detectGround(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, const KDTree& tree, GroundDetectionWorkspace& workspace);
+// Writes one "x y z isGround isSmallObject" line per point; data must be indexed like point_cloud.
+// Throws std::runtime_error if path cannot be opened.
+void exportGround(const PointCloud& point_cloud, const std::vector<GroundDetectionData>& data, const std::string& path);
