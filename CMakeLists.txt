@@ -48,6 +48,7 @@ add_library(imls STATIC
         code/GroundDetection.cpp
         code/SmallObjectRemoval.h
         code/SmallObjectRemoval.cpp
+        code/Point3D.h
         code/MapManager.h
         code/MapManager.cpp
         code/FeatureExtractor.h
