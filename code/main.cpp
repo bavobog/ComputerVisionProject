@@ -17,6 +17,7 @@
 namespace {
 
 const int kMapScans = 100;
+const size_t kMaxScanPoints = 130000; // KITTI HDL-64 scans have at most about 125k points
 const int kSamplesPerList = 100;
 const double kOutlierRadius = 0.20;
 
@@ -53,22 +54,25 @@ int main(int argc, char** argv) {
     const std::string sequenceDir = argv[1];
     const int frames = std::atoi(argv[2]);
 
-    const FeatureExtractor extractor(kSamplesPerList, kOutlierRadius);
+    FeatureExtractor extractor(kSamplesPerList, kOutlierRadius, kMaxScanPoints);
     const ImlsMatcher matcher;
     MapManager map(kMapScans);
     std::vector<Eigen::Isometry3d> poses;
 
+    // Task A's KD-Tree is rebuilt in place for every scan so its buffers are reused
+    PointCloud cloud;
+    PointCloudAdaptor adaptor(cloud);
+    KDTree tree(3, adaptor, nanoflann::KDTreeSingleIndexAdaptorParams(10, nanoflann::KDTreeSingleIndexAdaptorFlags::SkipInitialBuildIndex));
+    tree.vAcc_.reserve(kMaxScanPoints);
+
     for (int frame = 0; frame < frames; ++frame) {
         char name[32];
         std::snprintf(name, sizeof name, "/velodyne/%06d.bin", frame);
-        PointCloud cloud = kittiLoader(sequenceDir + name);
-        {
-            PointCloudAdaptor adaptor(cloud);
-            const KDTree tree(3, adaptor);
-            removeSmallObjects(cloud, tree);
-        }
+        cloud = kittiLoader(sequenceDir + name);
+        tree.buildIndex();
+        removeSmallObjects(cloud, tree);
         std::vector<Point3D> scan = toPoints(cloud);
-        FeatureExtractor::computeNormalsAndPlanarity(scan);
+        extractor.computeNormalsAndPlanarity(scan);
 
         Eigen::Isometry3d pose = Eigen::Isometry3d::Identity();
         if (frame > 0) {
