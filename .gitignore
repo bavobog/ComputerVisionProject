@@ -1,20 +1,16 @@
-# CLion & IDE Settings
+# IDE settings
 .idea/
 .vscode/
 *.swp
 
-# CMake Build Directories & Artifacts
-cmake-build-debug/
-cmake-build-release/
+# Build directories and artifacts
 build/
+cmake-build-*/
 bin/
 *.o
 *.a
 *.so
 *.dylib
-
-# Compiled Binaries
-test_features
 
 # Tool output (plots, dumps)
 out/
