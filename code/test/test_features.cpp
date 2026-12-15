@@ -1,6 +1,7 @@
-#include "code/FeatureExtractor.h"
-#include "code/MapManager.h"
-#include "code/test/check.h"
+#include "FeatureExtractor.h"
+#include "MapManager.h"
+#include "Point3D.h"
+#include "check.h"
 
 #include <cmath>
 #include <iomanip>
@@ -43,22 +44,24 @@ std::vector<Point3D> generateCorridorScan(double y_offset) {
     return scan;
 }
 
-void testInitialMapPopulation(FeatureExtractor& extractor, MapManager& map_manager) {
-    std::cout << "[1] Processing Scan 1 (At origin Y = 0.0)..." << std::endl;
+// Computes normals for the corridor scan at the origin and adds it to the map.
+std::vector<Point3D> addFirstScan(FeatureExtractor& extractor, MapManager& map_manager) {
     auto scan1 = generateCorridorScan(0.0);
-    std::cout << "    Generated Scan 1 with " << scan1.size() << " points." << std::endl;
-
     extractor.computeNormalsAndPlanarity(scan1, 10);
-    std::cout << "    Computed PCA Normals and a2D for Scan 1." << std::endl;
-
     map_manager.addScan(scan1);
-    std::cout << "    Added Scan 1 to MapManager. Map point count: " << map_manager.totalPoints()
-              << std::endl;
+    return scan1;
+}
+
+void testInitialMapPopulation(FeatureExtractor& extractor, MapManager& map_manager) {
+    std::cout << "[1] Adding the first scan (at y = 0) to an empty map..." << std::endl;
+    const auto scan1 = addFirstScan(extractor, map_manager);
+    std::cout << "    Map point count: " << map_manager.totalPoints() << std::endl;
     CHECK(map_manager.totalPoints() == scan1.size());
 }
 
-void testObservabilitySampling(FeatureExtractor& extractor, const MapManager& map_manager) {
-    std::cout << "[2] Processing Scan 2 (Vehicle moved to Y = 0.5)..." << std::endl;
+void testObservabilitySampling(FeatureExtractor& extractor, MapManager& map_manager) {
+    std::cout << "[2] Sampling a second scan (vehicle moved to y = 0.5)..." << std::endl;
+    addFirstScan(extractor, map_manager);
     auto scan2 = generateCorridorScan(0.5);
     extractor.computeNormalsAndPlanarity(scan2, 10);
 
@@ -69,8 +72,9 @@ void testObservabilitySampling(FeatureExtractor& extractor, const MapManager& ma
     CHECK(!sampled_points.empty() && sampled_points.size() <= 900);
 }
 
-void testRadiusQuery(const MapManager& map_manager) {
-    std::cout << "[3] Testing IMLS Radius Query Interface for Person C..." << std::endl;
+void testRadiusQuery(FeatureExtractor& extractor, MapManager& map_manager) {
+    std::cout << "[3] Radius query around a map point..." << std::endl;
+    addFirstScan(extractor, map_manager);
     Eigen::Vector3d test_query(0.0, 2.0, 0.0);
     std::vector<Point3D> neighbors;
     double query_radius = 0.20;
@@ -88,18 +92,14 @@ void testRadiusQuery(const MapManager& map_manager) {
     }
 }
 
-void testOutlierRejection(const MapManager& map_manager) {
-    std::cout << "[4] Testing Outlier Rejection Check..." << std::endl;
+void testOutlierRejection(FeatureExtractor& extractor, MapManager& map_manager) {
+    std::cout << "[4] Outlier rejection with hasCloseNeighbor..." << std::endl;
+    addFirstScan(extractor, map_manager);
     Eigen::Vector3d inlier_pt(0.0, 2.0, 0.0);
     Eigen::Vector3d outlier_pt(50.0, 50.0, 50.0);
 
     bool inlier_result = map_manager.hasCloseNeighbor(inlier_pt, 0.20);
     bool outlier_result = map_manager.hasCloseNeighbor(outlier_pt, 0.20);
-
-    std::cout << "    Inlier check [0, 2, 0] (Expect true): "
-              << (inlier_result ? "PASS" : "FAIL") << std::endl;
-    std::cout << "    Outlier check [50, 50, 50] (Expect false): "
-              << (!outlier_result ? "PASS" : "FAIL") << std::endl;
 
     CHECK(inlier_result);
     CHECK(!outlier_result);
@@ -107,26 +107,21 @@ void testOutlierRejection(const MapManager& map_manager) {
 
 } // namespace
 
-int main() {
-    std::cout << "===================================================\n";
-    std::cout << "   Testing Task B: Observability & Map Management  \n";
-    std::cout << "===================================================\n";
-
+// Runs one test on a fresh extractor and an empty map.
+static void runWithFreshMap(void (*test)(FeatureExtractor&, MapManager&)) {
     FeatureExtractor extractor(100 /* s samples per list */, 0.20 /* r_max */);
     MapManager map_manager(100 /* max scans in window */, 1000 /* max points per scan */);
 
-    testInitialMapPopulation(extractor, map_manager);
-    testObservabilitySampling(extractor, map_manager);
-    testRadiusQuery(map_manager);
-    testOutlierRejection(map_manager);
+    test(extractor, map_manager);
+}
 
-    if (g_failures == 0) {
-        std::cout << "\n===================================================\n";
-        std::cout << " >>> ALL TASK B MODULE TESTS PASSED SUCCESSFULLY! <<<\n";
-        std::cout << "===================================================\n";
-        return 0;
-    }
+int main() {
+    runWithFreshMap(testInitialMapPopulation);
+    runWithFreshMap(testObservabilitySampling);
+    runWithFreshMap(testRadiusQuery);
+    runWithFreshMap(testOutlierRejection);
 
-    std::cerr << "\n" << g_failures << " check(s) failed.\n";
+    if (g_failures == 0) return 0;
+    std::cerr << g_failures << " check(s) failed.\n";
     return 1;
 }
