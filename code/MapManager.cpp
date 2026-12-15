@@ -1,19 +1,27 @@
-#include "MapManager.h" // or "MapManager.hpp"
+#include "MapManager.h"
+
 #include <algorithm>
-#include <cmath>
 #include <stdexcept>
 
+namespace {
+
+size_t checkedScanCount(int max_scans) {
+    if (max_scans < 1) throw std::invalid_argument("MapManager: max_scans must be at least 1");
+    return static_cast<size_t>(max_scans);
+}
+
+} // namespace
+
 MapManager::MapManager(int max_scans, size_t max_points_per_scan)
-    : max_scans_(max_scans),
+    : max_scans_(checkedScanCount(max_scans)),
       max_points_per_scan_(max_points_per_scan),
-      map_points_(static_cast<size_t>(max_scans) * max_points_per_scan),
-      scan_sizes_(max_scans),
+      map_points_(max_scans_ * max_points_per_scan),
+      scan_sizes_(max_scans_),
       adaptor_(std::make_unique<MapPointCloudAdaptor>()),
       kd_tree_(std::make_unique<MapKDTree>(
           3, *adaptor_,
           nanoflann::KDTreeSingleIndexAdaptorParams(10, nanoflann::KDTreeSingleIndexAdaptorFlags::SkipInitialBuildIndex)))
 {
-    if (max_scans < 1) throw std::invalid_argument("MapManager: max_scans must be at least 1");
     adaptor_->ring = map_points_.data();
     adaptor_->capacity = map_points_.size();
     kd_tree_->vAcc_.reserve(map_points_.size());
@@ -58,21 +66,16 @@ bool MapManager::hasCloseNeighbor(const Eigen::Vector3d& query_pt, double r_max)
 
     kd_tree_->findNeighbors(resultSet, query_pt.data());
 
-    return (std::sqrt(out_dist_sq) <= r_max);
+    return out_dist_sq <= r_max * r_max;
 }
 
 void MapManager::queryRadius(const Eigen::Vector3d& query_pt, double r,
                               std::vector<Point3D>& out_neighbors) const
 {
-    MapRadiusResults indices_dists;
-    queryRadius(query_pt, r, out_neighbors, indices_dists);
-}
-
-void MapManager::queryRadius(const Eigen::Vector3d& query_pt, double r,
-                              std::vector<Point3D>& out_neighbors, MapRadiusResults& indices_dists) const
-{
     out_neighbors.clear();
     if (isEmpty()) return;
+
+    std::vector<nanoflann::ResultItem<size_t, double>> indices_dists;
 
     nanoflann::SearchParameters params;
     params.sorted = false;
