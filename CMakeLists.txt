@@ -55,6 +55,8 @@ add_library(imls STATIC
         code/FeatureExtractor.cpp
         code/ImlsMatcher.h
         code/ImlsMatcher.cpp
+        code/Transforms.h
+        code/Transforms.cpp
 )
 
 target_include_directories(imls PUBLIC

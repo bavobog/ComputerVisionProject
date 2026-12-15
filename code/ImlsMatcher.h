@@ -1,7 +1,8 @@
-#ifndef IMLS_MATCHER_HPP
-#define IMLS_MATCHER_HPP
+#pragma once
 
-#include "code/MapManager.h"
+#include "MapManager.h"
+#include "Point3D.h"
+#include "Transforms.h" // callers of the matcher also get transformScan and predictNextPose
 
 #include <Eigen/Geometry>
 
@@ -11,7 +12,7 @@
 
 struct ImlsConfig {
     double h = 0.06;                    // IMLS Gaussian kernel bandwidth (m)
-    double r = 0.20;                    // Neighbor search and outlier radius (m)
+    double r = 0.20;                    // IMLS neighbor search radius (m)
     int max_iterations = 20;            // Maximum ICP iterations
     double rotation_epsilon = 1e-5;     // Early-stop rotation threshold (rad); 0 disables early stop
     double translation_epsilon = 1e-4;  // Early-stop translation threshold (m); 0 disables early stop
@@ -49,7 +50,8 @@ public:
         const MapManager& map,
         const Eigen::Vector3d& query) const;
 
-    // Overload reusing a caller-owned scratch buffer to avoid per-query heap allocations.
+    // Same, filling a caller-owned neighbor buffer so its capacity is reused across queries.
+    // MapManager::queryRadius still allocates its KD-Tree result list on every call.
     std::optional<SurfaceProjection> projectPoint(
         const MapManager& map,
         const Eigen::Vector3d& query,
@@ -70,15 +72,3 @@ public:
 private:
     ImlsConfig config_;
 };
-
-// Transform a scan's positions (R * p + t) and normals (R * n) into another frame.
-std::vector<Point3D> transformScan(
-    const std::vector<Point3D>& scan,
-    const Eigen::Isometry3d& pose);
-
-// Constant-velocity pose prediction: T_pred = T_prev * (T_prev_prev^-1 * T_prev).
-Eigen::Isometry3d predictNextPose(
-    const Eigen::Isometry3d& prev_prev_pose,
-    const Eigen::Isometry3d& prev_pose);
-
-#endif // IMLS_MATCHER_HPP
