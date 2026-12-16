@@ -17,7 +17,7 @@
 namespace {
 
 const int kMapScans = 100;
-const size_t kMaxScanPoints = 130000; // KITTI HDL-64 scans have at most about 125k points
+const size_t kMaxScanPoints = 130000; // MapManager::addScan throws for a scan with more points after small-object removal
 const int kSamplesPerList = 100;
 const double kOutlierRadius = 0.20;
 
@@ -56,7 +56,7 @@ int main(int argc, char** argv) {
 
     FeatureExtractor extractor(kSamplesPerList, kOutlierRadius, kMaxScanPoints);
     const ImlsMatcher matcher;
-    MapManager map(kMapScans);
+    MapManager map(kMapScans, kMaxScanPoints);
     std::vector<Eigen::Isometry3d> poses;
 
     // Task A's KD-Tree is rebuilt in place for every scan so its buffers are reused

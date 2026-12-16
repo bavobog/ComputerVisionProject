@@ -86,7 +86,13 @@ add_executable(test_kitti_loader
 )
 target_link_libraries(test_kitti_loader PRIVATE imls)
 
+add_executable(test_map_manager
+        code/test/test_map_manager.cpp
+)
+target_link_libraries(test_map_manager PRIVATE imls)
+
 enable_testing()
 add_test(NAME test_features COMMAND test_features)
 add_test(NAME test_imls_matcher COMMAND test_imls_matcher)
 add_test(NAME test_kitti_loader COMMAND test_kitti_loader)
+add_test(NAME test_map_manager COMMAND test_map_manager)
