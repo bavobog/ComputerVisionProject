@@ -38,7 +38,7 @@ if(NOT TARGET Eigen3::Eigen)
     set_target_properties(Eigen3::Eigen PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${eigen_SOURCE_DIR}")
 endif()
 
-# Core IMLS-SLAM library (Task B: MapManager + FeatureExtractor, Task C: ImlsMatcher)
+# Core IMLS-SLAM library: ground and small-object removal, features, map and matcher
 add_library(imls STATIC
         code/PointCloud.h
         code/PointCloud.cpp
@@ -48,12 +48,15 @@ add_library(imls STATIC
         code/GroundDetection.cpp
         code/SmallObjectRemoval.h
         code/SmallObjectRemoval.cpp
+        code/Point3D.h
         code/MapManager.h
         code/MapManager.cpp
         code/FeatureExtractor.h
         code/FeatureExtractor.cpp
         code/ImlsMatcher.h
         code/ImlsMatcher.cpp
+        code/Transforms.h
+        code/Transforms.cpp
 )
 
 target_include_directories(imls PUBLIC
@@ -72,12 +75,12 @@ add_executable(slam
 target_link_libraries(slam PRIVATE imls)
 
 add_executable(test_features
-        code/test/test_featureExtractor.cpp
+        code/test/test_features.cpp
 )
 target_link_libraries(test_features PRIVATE imls)
 
 add_executable(test_imls_matcher
-        code/test/test_imlsMatcher.cpp
+        code/test/test_imls_matcher.cpp
 )
 target_link_libraries(test_imls_matcher PRIVATE imls)
 

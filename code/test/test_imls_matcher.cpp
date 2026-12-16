@@ -1,7 +1,9 @@
-#include "code/FeatureExtractor.h"
-#include "code/ImlsMatcher.h"
-#include "code/MapManager.h"
-#include "code/test/check.h"
+#include "FeatureExtractor.h"
+#include "ImlsMatcher.h"
+#include "MapManager.h"
+#include "Point3D.h"
+#include "Transforms.h"
+#include "check.h"
 
 #include <cmath>
 #include <iostream>
@@ -265,9 +267,8 @@ std::vector<Point3D> generateRoomScanInSensorFrame(const Eigen::Isometry3d& sens
     return transformScan(world_pts, sensor_pose.inverse());
 }
 
-void testEndToEndWithTaskB() {
-    std::cout << "[4] Testing end-to-end Task B (FeatureExtractor + MapManager) + Task C (ImlsMatcher)..."
-              << std::endl;
+void testEndToEnd() {
+    std::cout << "[4] Testing end-to-end FeatureExtractor + MapManager + ImlsMatcher..." << std::endl;
 
     FeatureExtractor extractor(100 /* s per list */, 0.30 /* r_max */);
     MapManager map(20 /* max scans */);
@@ -286,10 +287,10 @@ void testEndToEndWithTaskB() {
         gt.translation() << 0.02 * f, 0.12 * f, 0.005 * f;
         gt_poses.push_back(gt);
 
-        // Task A output: raw sensor-frame scan (no normals yet).
+        // Raw sensor-frame scan (no normals yet).
         std::vector<Point3D> scan = generateRoomScanInSensorFrame(gt);
 
-        // Task B step 1: PCA normals (unoriented) & planarity a2D.
+        // PCA normals (unoriented) & planarity a2D.
         extractor.computeNormalsAndPlanarity(scan, 10);
 
         Eigen::Isometry3d pose = Eigen::Isometry3d::Identity();
@@ -323,22 +324,12 @@ void testEndToEndWithTaskB() {
 } // namespace
 
 int main() {
-    std::cout << "===================================================\n";
-    std::cout << "   Testing Task C: IMLS Scan-to-Model Matching     \n";
-    std::cout << "===================================================\n";
-
     testImlsProjection();
     testPointToPlaneStep();
     testIcpRegistration();
-    testEndToEndWithTaskB();
+    testEndToEnd();
 
-    if (g_failures == 0) {
-        std::cout << "\n===================================================\n";
-        std::cout << " >>> ALL TASK C MODULE TESTS PASSED SUCCESSFULLY! <<<\n";
-        std::cout << "===================================================\n";
-        return 0;
-    }
-
-    std::cerr << "\n" << g_failures << " check(s) failed.\n";
+    if (g_failures == 0) return 0;
+    std::cerr << g_failures << " check(s) failed.\n";
     return 1;
 }

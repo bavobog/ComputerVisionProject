@@ -1,5 +1,4 @@
-#ifndef TEST_CHECK_HPP
-#define TEST_CHECK_HPP
+#pragma once
 
 #include <iostream>
 
@@ -12,5 +11,3 @@ inline int g_failures = 0;
             ++g_failures;                                                                \
         }                                                                                \
     } while (0)
-
-#endif // TEST_CHECK_HPP

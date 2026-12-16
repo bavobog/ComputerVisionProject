@@ -1,4 +1,4 @@
-#include "code/ImlsMatcher.h"
+#include "ImlsMatcher.h"
 
 #include <Eigen/Eigenvalues>
 
@@ -9,6 +9,11 @@ namespace {
 
 constexpr double kMinNormalNormSq = 1e-12;
 constexpr double kEigenRelTol = 1e-9;
+
+// Degrees of freedom of a rigid motion: 3 rotations, then 3 translations
+constexpr int kDof = 6;
+using Vector6d = Eigen::Matrix<double, kDof, 1>;
+using Matrix6d = Eigen::Matrix<double, kDof, kDof>;
 
 } // namespace
 
@@ -38,21 +43,21 @@ std::optional<SurfaceProjection> ImlsMatcher::projectPoint(
 
     // MapManager::queryRadius does not guarantee distance-sorted output, so find the
     // nearest neighbor with a valid normal explicitly.
-    int nearest_idx = -1;
+    const Point3D* nearest = nullptr;
     double best_dist_sq = std::numeric_limits<double>::infinity();
-    for (size_t i = 0; i < neighbors_buf.size(); ++i) {
-        if (neighbors_buf[i].normal.squaredNorm() <= kMinNormalNormSq) continue;
-        double dist_sq = (query - neighbors_buf[i].position).squaredNorm();
+    for (const Point3D& nb : neighbors_buf) {
+        if (nb.normal.squaredNorm() <= kMinNormalNormSq) continue;
+        double dist_sq = (query - nb.position).squaredNorm();
         if (dist_sq < best_dist_sq) {
             best_dist_sq = dist_sq;
-            nearest_idx = static_cast<int>(i);
+            nearest = &nb;
         }
     }
-    if (nearest_idx < 0) {
+    if (!nearest) {
         return std::nullopt;
     }
 
-    const Eigen::Vector3d ref_normal = neighbors_buf[nearest_idx].normal.normalized();
+    const Eigen::Vector3d ref_normal = nearest->normal.normalized();
     const double inv_h2 = 1.0 / (config_.h * config_.h);
 
     double numerator = 0.0;
@@ -85,7 +90,7 @@ std::optional<SurfaceProjection> ImlsMatcher::projectPoint(
 Eigen::Isometry3d ImlsMatcher::solvePointToPlaneStep(
     const std::vector<Correspondence>& correspondences)
 {
-    if (correspondences.size() < 6) {
+    if (correspondences.size() < static_cast<size_t>(kDof)) {
         return Eigen::Isometry3d::Identity();
     }
 
@@ -97,12 +102,12 @@ Eigen::Isometry3d ImlsMatcher::solvePointToPlaneStep(
     }
     centroid /= static_cast<double>(correspondences.size());
 
-    Eigen::Matrix<double, 6, 6> AtA = Eigen::Matrix<double, 6, 6>::Zero();
-    Eigen::Matrix<double, 6, 1> Atb = Eigen::Matrix<double, 6, 1>::Zero();
+    Matrix6d AtA = Matrix6d::Zero();
+    Vector6d Atb = Vector6d::Zero();
 
     for (const Correspondence& c : correspondences) {
         Eigen::Vector3d p = c.source - centroid;
-        Eigen::Matrix<double, 6, 1> a;
+        Vector6d a;
         a.head<3>() = p.cross(c.normal);
         a.tail<3>() = c.normal;
 
@@ -114,26 +119,26 @@ Eigen::Isometry3d ImlsMatcher::solvePointToPlaneStep(
     // Spectral Moore-Penrose pseudoinverse on the 6x6 symmetric PSD normal matrix:
     // solves observable DoFs to full precision while setting unobservable DoFs (e.g.,
     // translation along a featureless corridor) cleanly to zero.
-    Eigen::SelfAdjointEigenSolver<Eigen::Matrix<double, 6, 6>> eig(AtA);
+    Eigen::SelfAdjointEigenSolver<Matrix6d> eig(AtA);
     if (eig.info() != Eigen::Success) {
         return Eigen::Isometry3d::Identity();
     }
 
-    const Eigen::Matrix<double, 6, 1>& evals = eig.eigenvalues();
+    const Vector6d& evals = eig.eigenvalues();
     const double max_eval = evals.maxCoeff();
     if (max_eval <= 0.0) {
         return Eigen::Isometry3d::Identity();
     }
 
     const double cutoff = kEigenRelTol * max_eval;
-    Eigen::Matrix<double, 6, 1> proj = eig.eigenvectors().transpose() * Atb;
-    Eigen::Matrix<double, 6, 1> scaled = Eigen::Matrix<double, 6, 1>::Zero();
-    for (int i = 0; i < 6; ++i) {
+    Vector6d proj = eig.eigenvectors().transpose() * Atb;
+    Vector6d scaled = Vector6d::Zero();
+    for (int i = 0; i < kDof; ++i) {
         if (evals(i) > cutoff) {
             scaled(i) = proj(i) / evals(i);
         }
     }
-    Eigen::Matrix<double, 6, 1> xi = eig.eigenvectors() * scaled;
+    Vector6d xi = eig.eigenvectors() * scaled;
 
     Eigen::Vector3d omega = xi.head<3>();
     Eigen::Vector3d dt_centered = xi.tail<3>();
@@ -221,30 +226,4 @@ MatchResult ImlsMatcher::match(
     }
 
     return result;
-}
-
-std::vector<Point3D> transformScan(
-    const std::vector<Point3D>& scan,
-    const Eigen::Isometry3d& pose)
-{
-    std::vector<Point3D> out;
-    out.reserve(scan.size());
-    const Eigen::Matrix3d R = pose.linear();
-    for (const Point3D& pt : scan) {
-        Point3D transformed;
-        transformed.position = pose * pt.position;
-        transformed.normal = R * pt.normal;
-        transformed.a2d = pt.a2d;
-        out.push_back(transformed);
-    }
-    return out;
-}
-
-Eigen::Isometry3d predictNextPose(
-    const Eigen::Isometry3d& prev_prev_pose,
-    const Eigen::Isometry3d& prev_pose)
-{
-    Eigen::Isometry3d pred = prev_pose * (prev_prev_pose.inverse() * prev_pose);
-    pred.linear() = Eigen::Quaterniond(pred.linear()).normalized().toRotationMatrix();
-    return pred;
 }

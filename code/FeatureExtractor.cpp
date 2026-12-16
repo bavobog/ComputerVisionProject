@@ -1,12 +1,11 @@
-#include "code/FeatureExtractor.h"
+#include "FeatureExtractor.h"
 #include "MapManager.h"
+
 #include <algorithm>
 #include <cmath>
 #include <numeric>
-#include <iostream>
-#include <code/nanoflann.hpp>
 
-FeatureExtractor::FeatureExtractor(int s_samples_per_list, double r_outlier_max, size_t max_scan_points)
+FeatureExtractor::FeatureExtractor(size_t s_samples_per_list, double r_outlier_max, size_t max_scan_points)
     : s_samples_(s_samples_per_list), r_max_(r_outlier_max),
       scan_adaptor_(std::make_unique<ScanPointCloudAdaptor>()),
       scan_tree_(std::make_unique<ScanKDTree>(
@@ -73,20 +72,16 @@ std::array<double, 9> FeatureExtractor::computeObservabilityScores(const Point3D
 
     Eigen::Vector3d cross = x.cross(n);
 
-    Eigen::Vector3d X_v(1.0, 0.0, 0.0);
-    Eigen::Vector3d Y_v(0.0, 1.0, 0.0);
-    Eigen::Vector3d Z_v(0.0, 0.0, 1.0);
-
     return {
-         a2d_sq * (cross.dot(X_v)),
-        -a2d_sq * (cross.dot(X_v)),
-         a2d_sq * (cross.dot(Y_v)),
-        -a2d_sq * (cross.dot(Y_v)),
-         a2d_sq * (cross.dot(Z_v)),
-        -a2d_sq * (cross.dot(Z_v)),
-         a2d_sq * std::abs(n.dot(X_v)),
-         a2d_sq * std::abs(n.dot(Y_v)),
-         a2d_sq * std::abs(n.dot(Z_v))
+         a2d_sq * cross.x(),
+        -a2d_sq * cross.x(),
+         a2d_sq * cross.y(),
+        -a2d_sq * cross.y(),
+         a2d_sq * cross.z(),
+        -a2d_sq * cross.z(),
+         a2d_sq * std::abs(n.x()),
+         a2d_sq * std::abs(n.y()),
+         a2d_sq * std::abs(n.z())
     };
 }
 
@@ -107,7 +102,7 @@ std::vector<Point3D> FeatureExtractor::selectObservabilitySamples(
     std::vector<Point3D> selected_samples;
     selected_samples.reserve(9 * s_samples_);
 
-    for (int k = 0; k < 9; ++k) {
+    for (size_t k = 0; k < 9; ++k) {
         std::vector<size_t> indices(num_points);
         std::iota(indices.begin(), indices.end(), 0);
 
@@ -115,15 +110,14 @@ std::vector<Point3D> FeatureExtractor::selectObservabilitySamples(
             return all_scores[a][k] > all_scores[b][k];
         });
 
-        int collected = 0;
+        size_t collected = 0;
         for (size_t idx : indices) {
             if (collected >= s_samples_) break;
 
-            const auto& candidate = scan_points[idx];
-
-            if (map_manager.isEmpty() || map_manager.hasCloseNeighbor(predicted_pose * candidate.position, r_max_)) {
+            const Point3D& candidate = scan_points[idx];
+            if (map_manager.hasCloseNeighbor(predicted_pose * candidate.position, r_max_)) {
                 selected_samples.push_back(candidate);
-                collected++;
+                ++collected;
             }
         }
     }
