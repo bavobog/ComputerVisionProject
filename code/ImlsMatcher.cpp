@@ -3,11 +3,9 @@
 #include <Eigen/Eigenvalues>
 
 #include <cmath>
-#include <limits>
 
 namespace {
 
-constexpr double kMinNormalNormSq = 1e-12;
 constexpr double kEigenRelTol = 1e-9;
 
 // Degrees of freedom of a rigid motion: 3 rotations, then 3 translations
@@ -37,54 +35,34 @@ std::optional<SurfaceProjection> ImlsMatcher::projectPoint(
     }
 
     map.queryRadius(query, config_.r, neighbors_buf);
-    if (neighbors_buf.empty()) {
+    if (neighbors_buf.size() < 3) { // a plane needs 3 points
         return std::nullopt;
     }
 
-    // MapManager::queryRadius does not guarantee distance-sorted output, so find the
-    // nearest neighbor with a valid normal explicitly.
-    const Point3D* nearest = nullptr;
-    double best_dist_sq = std::numeric_limits<double>::infinity();
-    for (const Point3D& nb : neighbors_buf) {
-        if (nb.normal.squaredNorm() <= kMinNormalNormSq) continue;
-        double dist_sq = (query - nb.position).squaredNorm();
-        if (dist_sq < best_dist_sq) {
-            best_dist_sq = dist_sq;
-            nearest = &nb;
-        }
-    }
-    if (!nearest) {
-        return std::nullopt;
-    }
-
-    const Eigen::Vector3d ref_normal = nearest->normal.normalized();
+    // Section V: one normal per query, from its map neighbors, shared by all of them. With one
+    // normal n, equation 1 is I(x) = n.(x - c) for the kernel-weighted centroid c.
     const double inv_h2 = 1.0 / (config_.h * config_.h);
-
-    double numerator = 0.0;
-    double denominator = 0.0;
+    Eigen::Vector3d mean = Eigen::Vector3d::Zero();
+    Eigen::Vector3d weighted_sum = Eigen::Vector3d::Zero();
+    double weight_sum = 0.0;
     for (const Point3D& nb : neighbors_buf) {
-        double norm_sq = nb.normal.squaredNorm();
-        if (norm_sq <= kMinNormalNormSq) continue;
-
-        Eigen::Vector3d n = nb.normal / std::sqrt(norm_sq);
-        // Align neighbor normal sign with the nearest neighbor so unoriented PCA normals
-        // from local neighborhoods cannot cancel out in the weighted sum.
-        if (n.dot(ref_normal) < 0.0) {
-            n = -n;
-        }
-
-        Eigen::Vector3d diff = query - nb.position;
-        double weight = std::exp(-diff.squaredNorm() * inv_h2);
-        numerator += weight * diff.dot(n);
-        denominator += weight;
+        double weight = std::exp(-(query - nb.position).squaredNorm() * inv_h2);
+        mean += nb.position;
+        weighted_sum += weight * nb.position;
+        weight_sum += weight;
     }
+    mean /= static_cast<double>(neighbors_buf.size());
 
-    if (denominator <= 0.0) {
-        return std::nullopt;
+    Eigen::Matrix3d covariance = Eigen::Matrix3d::Zero();
+    for (const Point3D& nb : neighbors_buf) {
+        Eigen::Vector3d d = nb.position - mean;
+        covariance += d * d.transpose();
     }
+    Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> pca(covariance);
+    const Eigen::Vector3d normal = pca.eigenvectors().col(0).normalized();
 
-    double distance = numerator / denominator;
-    return SurfaceProjection{query - distance * ref_normal, ref_normal, distance};
+    double distance = normal.dot(query - weighted_sum / weight_sum);
+    return SurfaceProjection{query - distance * normal, normal, distance};
 }
 
 Eigen::Isometry3d ImlsMatcher::solvePointToPlaneStep(

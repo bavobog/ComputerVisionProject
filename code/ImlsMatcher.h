@@ -21,7 +21,7 @@ struct ImlsConfig {
 
 struct SurfaceProjection {
     Eigen::Vector3d point;     // Projected point y = x - I(x) * n on the IMLS surface
-    Eigen::Vector3d normal;    // Unit surface normal n at the nearest valid map neighbor
+    Eigen::Vector3d normal;    // Unit surface normal n from the PCA of the map neighbors
     double distance = 0.0;     // Signed IMLS distance I(x) along normal
 };
 
