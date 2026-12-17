@@ -131,17 +131,13 @@ int main(int argc, char** argv) {
         return 2;
     }
 
-    FeatureExtractor extractor(kSamplesPerList, kOutlierRadius, kMaxScanPoints);
     const ImlsMatcher matcher;
     MapManager map(kMapScans, kMaxScanPoints);
     std::vector<Eigen::Isometry3d> poses;
     std::future<void> mapUpdate; // the previous scan's map insert overlaps this scan's preprocessing
 
-    // Task A's KD-Tree is rebuilt in place for every scan so its buffers are reused
     PointCloud cloud;
     PointCloudAdaptor adaptor(cloud);
-    KDTree tree(3, adaptor, kPerScanTreeParams);
-    tree.vAcc_.reserve(kMaxScanPoints);
     SmallObjectRemovalBuffers smallObjectBuffers;
     std::string path;
     std::vector<Point3D> scan;
@@ -165,11 +161,11 @@ int main(int argc, char** argv) {
         kittiLoader(path, cloud);
         correctVerticalAngle(cloud);
         time.load = lap(t);
-        tree.buildIndex();
+        const KDTree tree(3, adaptor);
         removeSmallObjects(cloud, tree, clusterRadius, smallObjectBuffers);
         time.ground = lap(t);
         toPoints(cloud, scan);
-        extractor.computeNormalsAndPlanarity(scan);
+        computeNormalsAndPlanarity(scan);
         time.normals = lap(t);
 
         Eigen::Isometry3d pose = Eigen::Isometry3d::Identity();
@@ -185,10 +181,10 @@ int main(int argc, char** argv) {
                 // so match with a wide radius first
                 ImlsConfig coarse;
                 coarse.r = kFirstStepRadius;
-                const FeatureExtractor coarseExtractor(kSamplesPerList, kFirstStepRadius);
-                guess = ImlsMatcher(coarse).match(map, coarseExtractor.selectObservabilitySamples(scan, map, guess), guess);
+                guess = ImlsMatcher(coarse).match(
+                    map, selectObservabilitySamples(scan, map, guess, kSamplesPerList, kFirstStepRadius), guess);
             }
-            const std::vector<Point3D> samples = extractor.selectObservabilitySamples(scan, map, guess);
+            const std::vector<Point3D> samples = selectObservabilitySamples(scan, map, guess, kSamplesPerList, kOutlierRadius);
             pose = matcher.match(map, samples, guess);
             time.match = lap(t);
             if (frame == samplesFrame) saveSamples(samplesPath, scan, samples);
