@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <future>
 #include <iomanip>
 #include <iostream>
 #include <stdexcept>
@@ -59,6 +60,7 @@ int main(int argc, char** argv) {
     const ImlsMatcher matcher;
     MapManager map(kMapScans, kMaxScanPoints);
     std::vector<Eigen::Isometry3d> poses;
+    std::future<void> mapUpdate; // the previous scan's map insert overlaps this scan's preprocessing
 
     // Task A's KD-Tree is rebuilt in place for every scan so its buffers are reused
     PointCloud cloud;
@@ -76,6 +78,7 @@ int main(int argc, char** argv) {
         extractor.computeNormalsAndPlanarity(scan);
 
         Eigen::Isometry3d pose = Eigen::Isometry3d::Identity();
+        if (mapUpdate.valid()) mapUpdate.get();
         if (frame > 0) {
             Eigen::Isometry3d guess =
                 frame > 1 ? predictNextPose(poses[frame - 2], poses[frame - 1]) : poses[frame - 1];
@@ -90,13 +93,14 @@ int main(int argc, char** argv) {
             pose = matcher.match(map, extractor.selectObservabilitySamples(scan, map, guess), guess).pose;
         }
         poses.push_back(pose);
-        map.addScan(transformScan(scan, pose));
+        mapUpdate = std::async(std::launch::async, [&map, world = transformScan(scan, pose)] { map.addScan(world); });
 
         const Eigen::Vector3d t = pose.translation();
         std::printf("%d %.3f %.3f %.3f\n", frame, t.x(), t.y(), t.z());
         std::fflush(stdout);
     }
 
+    if (mapUpdate.valid()) mapUpdate.get();
     savePoses(argv[3], poses);
     return 0;
 }

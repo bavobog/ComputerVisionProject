@@ -14,6 +14,7 @@ void findNeighbours(const PointCloud& point_cloud,  std::vector<GroundDetectionD
     float distances[N_NEIGHBOURS+1]; // output array for distances
     float query[3]; // Coordinates of point
 
+    #pragma omp parallel for private(indices, distances, query)
     for (size_t i = 0; i < point_cloud.points.size(); i++) {
 
         query[0] = point_cloud.points[i].x;
@@ -408,16 +409,19 @@ void detectGround(const PointCloud& point_cloud, std::vector<GroundDetectionData
     findNeighbours(point_cloud, data, tree);
 
     std::cout << "Computing normals..." << std::endl;
+    #pragma omp parallel for
     for (int i = 0; i < point_cloud.points.size(); i++) {
         computeNormals(point_cloud, data, i, false); // Non filtered normal 
     }
 
     std::cout << "Computing filtered normals..." << std::endl;
+    #pragma omp parallel for
     for (int i = 0; i < point_cloud.points.size(); i++) {
         computeNormals(point_cloud, data, i, true); // Filtered normal 
     }
 
     std::cout << "Computing local planarity..." << std::endl;
+    #pragma omp parallel for
     for (int i = 0; i < point_cloud.points.size(); i++) {
         computeLocalPlanarity(point_cloud, data, i);
     }

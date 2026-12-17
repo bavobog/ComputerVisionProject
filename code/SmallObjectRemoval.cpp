@@ -41,7 +41,7 @@ void clusterPoints(const PointCloud& point_cloud, std::vector<GroundDetectionDat
             query[1] = point_cloud.points[current_idx].y;
             query[2] = point_cloud.points[current_idx].z;
             
-            tree.radiusSearch(query, radius*radius, matches);
+            tree.radiusSearch(query, radius*radius, matches, nanoflann::SearchParameters(0, false)); // BFS needs no distance order
 
             for (size_t j = 0; j < matches.size(); j++) {
 
