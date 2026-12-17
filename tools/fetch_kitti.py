@@ -2,6 +2,7 @@
 """Fetch single KITTI odometry files out of the official zips with HTTP range requests.
 
 The velodyne zip is 85 GB; this downloads its 5 MB listing plus only the frames asked for.
+It also fetches the sequence's calib.txt and, for sequences 00-10, its ground-truth poses.txt.
 Stdlib only, so it runs on any python3 without a virtualenv.
 """
 
@@ -17,6 +18,9 @@ import zlib
 HOST = "s3.eu-central-1.amazonaws.com"
 PREFIX = "/avg-kitti/"
 VELODYNE_ZIP = "data_odometry_velodyne.zip"
+CALIB_ZIP = "data_odometry_calib.zip"
+POSES_ZIP = "data_odometry_poses.zip"
+LAST_GT_SEQUENCE = 10
 
 LOCAL_HEADER = struct.Struct("<4s5H3L2H")
 LOCAL_EXTRA_SLACK = 256
@@ -120,7 +124,7 @@ def parse_frames(spec):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--root", required=True, help="cache directory, e.g. ~/.cache/imls-slam/kitti")
+    ap.add_argument("--root", default="data/kitti", help="data directory (default: data/kitti)")
     ap.add_argument("--seq", type=int, required=True, help="odometry sequence, 0 to 21")
     ap.add_argument("--frames", default=":", help="python-style slice, e.g. 0:50 (default: all)")
     args = ap.parse_args()
@@ -128,13 +132,21 @@ def main():
     seq = f"{args.seq:02d}"
     out = os.path.join(os.path.expanduser(args.root), seq)
     lo, hi = parse_frames(args.frames)
+    remote = Remote()
+
+    eval_files = {os.path.join(out, "calib.txt"): (CALIB_ZIP, f"dataset/sequences/{seq}/calib.txt")}
+    if args.seq <= LAST_GT_SEQUENCE:
+        eval_files[os.path.join(out, "poses.txt")] = (POSES_ZIP, f"dataset/poses/{seq}.txt")
+    for path, (zip_name, member) in eval_files.items():
+        if not os.path.exists(path):
+            write_atomic(path, read_entry(remote, zip_name, list_zip(remote, zip_name)[member]))
+            print(f"{path}: fetched")
 
     frame_path = lambda i: os.path.join(out, "velodyne", f"{i:06d}.bin")
     if hi is not None and all(os.path.exists(frame_path(i)) for i in range(lo, hi)):
         print(f"{out}: frames {lo}:{hi} already present, nothing to download")
         return
 
-    remote = Remote()
     listing = list_zip(remote, VELODYNE_ZIP)
     prefix = f"dataset/sequences/{seq}/velodyne/"
     frames = sorted(k for k in listing if k.startswith(prefix) and k.endswith(".bin"))[lo:hi]

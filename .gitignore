@@ -14,6 +14,7 @@ bin/
 
 # Tool output (plots, dumps)
 out/
+__pycache__/
 
 # LaTeX build output (report/main.pdf stays tracked)
 report/*.aux
@@ -23,3 +24,8 @@ report/*.synctex.gz
 
 # Agent worktrees and local agent state
 .claude/
+
+# Downloaded KITTI data and evaluation output
+data/*
+!data/README-data.txt
+results/
