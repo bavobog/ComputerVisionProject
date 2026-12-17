@@ -162,15 +162,14 @@ void detectSmallObjects(const PointCloud& point_cloud, std::vector<GroundDetecti
 
 void filterSmallObjects(PointCloud& point_cloud, const std::vector<GroundDetectionData>& data) {
 
-    std::vector<tPoint> filtered_points; 
-    filtered_points.reserve(point_cloud.points.size());
+    size_t num_kept = 0; // points are kept in place, in order
 
     for (size_t i = 0; i < point_cloud.points.size(); i++) {
 
         if (!data[i].isSmallObject) {
-            filtered_points.push_back(point_cloud.points[i]);
+            point_cloud.points[num_kept++] = point_cloud.points[i];
         }
     }
 
-    point_cloud.points = std::move(filtered_points);
+    point_cloud.points.resize(num_kept);
 }

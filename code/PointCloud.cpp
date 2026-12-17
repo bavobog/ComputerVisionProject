@@ -1,35 +1,22 @@
 #include "PointCloud.h"
-#include <fstream>
+#include <cstdio>
+#include <stdexcept>
 
 
-PointCloud kittiLoader(const std::string& filename) {
-    PointCloud point_cloud;
-    // allocate 4 MB buffer (only ~130*4*4 KB are needed)
-    int32_t num = 1000000;
-    float *data = (float*)malloc(num*sizeof(float));
-
-    // pointers
-    float *px = data+0;
-    float *py = data+1;
-    float *pz = data+2;
-    float *pr = data+3;
+void kittiLoader(const std::string& filename, PointCloud& point_cloud) {
+    // read at most 250,000 records, as many as the original 4 MB buffer held, straight into the cloud
+    const size_t num = 250000;
+    static_assert(sizeof(tPoint) == 4 * sizeof(float), "a tPoint must be one KITTI record");
 
     // load point cloud
     FILE *stream;
     stream = fopen(filename.c_str(), "rb");
 
     if (stream == nullptr) {
-        free(data);
         throw std::runtime_error("Could not open file");
     }
-    num = fread(data,sizeof(float),num,stream)/4;
-    point_cloud.points.reserve(num);
-    for (int32_t i=0; i<num; i++) {
-    point_cloud.points.push_back(tPoint{*px,*py,*pz,*pr});
-    px+=4; py+=4; pz+=4; pr+=4;
-    }
+    setvbuf(stream, nullptr, _IONBF, 0); // fread fills the cloud directly, so no stdio buffer
+    point_cloud.points.resize(num);
+    point_cloud.points.resize(fread(point_cloud.points.data(), sizeof(tPoint), num, stream)); // drops a partial record
     fclose(stream);
-    free(data);
-    return point_cloud;
-
 }
