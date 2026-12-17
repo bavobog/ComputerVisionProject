@@ -54,7 +54,10 @@ void FeatureExtractor::computeNormalsAndPlanarity(std::vector<Point3D>& scan_poi
             double l2 = std::max(0.0, eigenvalues[1]);
             double l3 = std::max(0.0, eigenvalues[0]);
 
-            scan_points[i].normal = eigenvectors.col(0).normalized();
+            // PCA leaves the sign free; the signed observability lists need every normal facing the sensor
+            Eigen::Vector3d normal = eigenvectors.col(0).normalized();
+            if (normal.dot(scan_points[i].position) > 0.0) normal = -normal;
+            scan_points[i].normal = normal;
 
             double s1 = std::sqrt(l1);
             double s2 = std::sqrt(l2);
