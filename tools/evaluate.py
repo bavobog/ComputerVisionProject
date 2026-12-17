@@ -4,7 +4,7 @@
 Reads <sequence dir>/poses.txt (ground truth, camera 0 frame) and <sequence dir>/calib.txt (Tr),
 moves the estimated Velodyne poses into the camera 0 frame with Tr * P * Tr^-1, and computes the
 metric of the KITTI devkit (evaluate_odometry.cpp): translational error in % and rotational error
-in deg/100 m, averaged over all segments of 100, 200, ..., 800 m that start every 10 frames.
+in deg/m, averaged over all segments of 100, 200, ..., 800 m that start every 10 frames.
 A run shorter than 100 m has no such segment, so it is scored on segments of 10, 20, ..., 90 m;
 the segments_m column of the CSV says which lengths were used.
 
@@ -24,7 +24,7 @@ import numpy as np
 KITTI_LENGTHS = [100, 200, 300, 400, 500, 600, 700, 800]
 SHORT_RUN_LENGTHS = [10, 20, 30, 40, 50, 60, 70, 80, 90]
 STEP_FRAMES = 10
-CSV_FIELDS = ["sequence", "frames", "segments_m", "t_err_pct", "r_err_deg_per_100m", "runtime_s"]
+CSV_FIELDS = ["sequence", "frames", "segments_m", "t_err_pct", "r_err_deg_per_m"]
 
 
 def load_poses(path):
@@ -65,12 +65,12 @@ def segment_errors(gt, est, lengths):
 
 
 def kitti_metric(gt, est):
-    """(translational error %, rotational error deg/100 m, segment lengths used)."""
+    """(translational error %, rotational error deg/m, segment lengths used)."""
     errors = segment_errors(gt, est, KITTI_LENGTHS) or segment_errors(gt, est, SHORT_RUN_LENGTHS)
     if not errors:
         raise SystemExit("run is shorter than 10 m, nothing to score")
     lengths, t_err, r_err = zip(*errors)
-    return 100 * np.mean(t_err), np.degrees(np.mean(r_err)) * 100, sorted(set(lengths))
+    return 100 * np.mean(t_err), np.degrees(np.mean(r_err)), sorted(set(lengths))
 
 
 def update_csv(path, row):
@@ -106,7 +106,6 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("sequence_dir", help="KITTI sequence directory holding poses.txt and calib.txt, e.g. data/kitti/00")
     ap.add_argument("estimate", help="poses written by slam: one 3x4 Velodyne pose per line, first one identity")
-    ap.add_argument("--runtime", type=float, help="wall time of the slam run in seconds, stored in the CSV")
     ap.add_argument("--results", default="results", help="output directory (default: results)")
     args = ap.parse_args()
 
@@ -127,11 +126,10 @@ def main():
             "frames": len(est),
             "segments_m": segments,
             "t_err_pct": f"{t_err:.4f}",
-            "r_err_deg_per_100m": f"{r_err:.4f}",
-            "runtime_s": "" if args.runtime is None else f"{args.runtime:.1f}",
+            "r_err_deg_per_m": f"{r_err:.6f}",
         },
     )
-    label = f"{t_err:.2f} %, {r_err:.3f} deg/100 m over {segments} m segments"
+    label = f"{t_err:.2f} %, {r_err:.4f} deg/m over {segments} m segments"
     plot_trajectory(os.path.join(args.results, "figures", f"{seq}_trajectory.png"), seq, gt, est, label)
     print(f"sequence {seq}: {len(est)} frames, {label}")
 
