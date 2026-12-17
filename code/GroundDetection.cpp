@@ -201,20 +201,15 @@ void fitPlane(const PointCloud& point_cloud, const size_t* idx_points, size_t nu
     d = -plane_normal.dot(barycenter);
 }
 
-size_t seedSelection(const PointCloud& point_cloud, const std::vector<GroundDetectionData>& data, const std::vector<bool>& attempted_seeds, float max_radius) {
+void seedCandidates(const PointCloud& point_cloud, const std::vector<GroundDetectionData>& data, float max_radius, std::vector<size_t>& candidates) {
 
     const float min_vertical_component = 0.98f;
     const float min_height = -3.0f;
     const float max_height = -1.3f;
 
-    float best_score = 0.0f;
-    size_t idx_seed = point_cloud.points.size();
+    candidates.clear();
 
     for (size_t i = 0; i < point_cloud.points.size(); i++) {
-
-        if (data[i].isGround || attempted_seeds[i]) { 
-            continue;
-        }
 
         if (std::abs(data[i].plane_normal.z()) < min_vertical_component) {
             continue;
@@ -240,13 +235,29 @@ size_t seedSelection(const PointCloud& point_cloud, const std::vector<GroundDete
             continue;
         }
 
-        if (data[i].planarity_score > best_score) {
-            best_score = data[i].planarity_score;
-            idx_seed = i;
+        if (data[i].planarity_score > 0.0f) {
+            candidates.push_back(i);
         }
     }
 
-    return idx_seed;
+    std::sort(candidates.begin(), candidates.end(), [&data](size_t a, size_t b) {
+        if (data[a].planarity_score != data[b].planarity_score) {
+            return data[a].planarity_score > data[b].planarity_score;
+        }
+        return a < b;
+    });
+}
+
+size_t seedSelection(const std::vector<GroundDetectionData>& data, const std::vector<bool>& attempted_seeds, const std::vector<size_t>& candidates, size_t& next) {
+
+    for (; next < candidates.size(); next++) {
+        size_t i = candidates[next];
+        if (!data[i].isGround && !attempted_seeds[i]) {
+            return i;
+        }
+    }
+
+    return data.size();
 }
 
 size_t growGroundRegion(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, GroundDetectionBuffers& buffers, float voxel_size, size_t idx_seed) {
@@ -402,9 +413,12 @@ void voxelGrowing(const PointCloud& point_cloud, std::vector<GroundDetectionData
 
         std::cout << "Searching seeds within " << radius << " m" << std::endl;
 
+        seedCandidates(point_cloud, data, radius, buffers.seed_candidates);
+        size_t next_candidate = 0;
+
         for (int attempt = 0; attempt < max_attempts_per_radius; attempt++) {
 
-            size_t idx_seed = seedSelection(point_cloud, data, attempted_seeds, radius);
+            size_t idx_seed = seedSelection(data, attempted_seeds, buffers.seed_candidates, next_candidate);
 
             // No suitable seed remaining
             if (idx_seed == point_cloud.points.size()) {

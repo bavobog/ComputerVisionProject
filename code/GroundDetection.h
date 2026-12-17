@@ -53,6 +53,7 @@ struct VoxelGrid {
 struct GroundDetectionBuffers {
     VoxelGrid voxels;
     std::vector<bool> attempted_seeds;
+    std::vector<size_t> seed_candidates; // for the current search radius, best first
     std::vector<size_t> ground_points;
     std::vector<VoxelCoordinates> voxel_queue; // read from a head index instead of popped
 };
@@ -63,7 +64,11 @@ void computeLocalPlanarity(const PointCloud& point_cloud, std::vector<GroundDete
 void voxelDecomposition(const PointCloud& point_cloud, VoxelGrid& voxels, float voxel_size);
 size_t findVoxel(const VoxelGrid& voxels, const VoxelCoordinates& voxel);
 void fitPlane(const PointCloud& point_cloud, const size_t* idx_points, size_t num_points, Eigen::Vector3f& plane_normal, float& d);
-size_t seedSelection(const PointCloud& point_cloud, const std::vector<GroundDetectionData>& data, const std::vector<bool>& attempted_seeds, float max_radius);
+// The points that pass the seed tests within max_radius, highest planarity score first, then lowest index
+void seedCandidates(const PointCloud& point_cloud, const std::vector<GroundDetectionData>& data, float max_radius, std::vector<size_t>& candidates);
+// The first of candidates from next on that is neither ground nor attempted, or data.size() if none.
+// Points only ever become ground or attempted, so next only moves forward.
+size_t seedSelection(const std::vector<GroundDetectionData>& data, const std::vector<bool>& attempted_seeds, const std::vector<size_t>& candidates, size_t& next);
 size_t growGroundRegion(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, GroundDetectionBuffers& buffers, float voxel_size, size_t idx_seed);
 void voxelGrowing(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, GroundDetectionBuffers& buffers, float voxel_size);
 void detectGround(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, const KDTree& tree, GroundDetectionBuffers& buffers);
