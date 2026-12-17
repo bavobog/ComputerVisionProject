@@ -198,8 +198,15 @@ void fitPlaneWithSum(const PointCloud& point_cloud, const size_t* idx_points, si
 
         Eigen::Vector3f diff = p - barycenter;
 
-        covariance += diff * diff.transpose();
+        for (int c = 0; c < 3; c++) { // diff * diff^T, lower triangle only
+            for (int r = c; r < 3; r++) {
+                covariance(r, c) += diff(r) * diff(c);
+            }
+        }
     }
+    covariance(0, 1) = covariance(1, 0); // products commute exactly, so this is the same matrix
+    covariance(0, 2) = covariance(2, 0);
+    covariance(1, 2) = covariance(2, 1);
 
     Eigen::SelfAdjointEigenSolver<Eigen::Matrix3f> solver(covariance);
 
