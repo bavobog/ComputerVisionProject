@@ -26,5 +26,9 @@ Download steps, from the project root:
        just data 0 0:200
   3. Leave out --frames to fetch the whole sequence (4541 frames, about 9 GB for sequence 00).
 
+If you already have frames in ~/.cache/imls-slam, link them instead of fetching again:
+
+  ln -s ~/.cache/imls-slam/kitti data/kitti
+
 A rerun downloads only the files that are missing. Set IMLS_DATA to make `just data` use another
 directory.

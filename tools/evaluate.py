@@ -4,9 +4,10 @@
 Reads <sequence dir>/poses.txt (ground truth, camera 0 frame) and <sequence dir>/calib.txt (Tr),
 moves the estimated Velodyne poses into the camera 0 frame with Tr * P * Tr^-1, and computes the
 metric of the KITTI devkit (evaluate_odometry.cpp): translational error in % and rotational error
-in deg/100 m, averaged over all segments of 100, 200, ..., 800 m that start every 10 frames.
+in deg/m, averaged over all segments of 100, 200, ..., 800 m that start every 10 frames.
 A run shorter than 100 m has no such segment, so it is scored on segments of 10, 20, ..., 90 m;
-the segments_m column of the CSV says which lengths were used.
+the segments_m column of the CSV says which lengths were used, and n_segments how many segments,
+so the rows of several sequences can be pooled into one segment-weighted mean as the devkit does.
 
 Updates the sequence's row in <results>/metrics.csv and writes <results>/figures/<seq>_trajectory.png.
 """
@@ -14,23 +15,35 @@ Updates the sequence's row in <results>/metrics.csv and writes <results>/figures
 import argparse
 import csv
 import os
+import sys
+from typing import NamedTuple
 
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KITTI_LENGTHS = [100, 200, 300, 400, 500, 600, 700, 800]
 SHORT_RUN_LENGTHS = [10, 20, 30, 40, 50, 60, 70, 80, 90]
 STEP_FRAMES = 10
-CSV_FIELDS = ["sequence", "frames", "segments_m", "t_err_pct", "r_err_deg_per_100m", "runtime_s"]
+CSV_FIELDS = ["sequence", "frames", "segments_m", "n_segments", "t_err_pct", "r_err_deg_per_m", "runtime_s"]
+
+
+class Metric(NamedTuple):
+    t_err_pct: float
+    r_err_deg_per_m: float
+    lengths: list
+    n_segments: int
 
 
 def load_poses(path):
-    rows = np.loadtxt(path, ndmin=2).reshape(-1, 3, 4)
-    poses = np.tile(np.eye(4), (len(rows), 1, 1))
-    poses[:, :3, :] = rows
+    with open(path) as f:
+        try:
+            values = np.array(f.read().split(), dtype=float)
+        except ValueError as e:
+            raise ValueError(f"{path}: {e}") from None
+    if values.size % 12:
+        raise ValueError(f"{path}: {values.size} numbers, not 12 per pose")
+    poses = np.tile(np.eye(4), (values.size // 12, 1, 1))
+    poses[:, :3, :] = values.reshape(-1, 3, 4)
     return poses
 
 
@@ -40,9 +53,12 @@ def load_velo_to_cam(calib_path):
             key, _, values = line.partition(":")
             if key == "Tr":
                 tr = np.eye(4)
-                tr[:3, :] = np.array(values.split(), dtype=float).reshape(3, 4)
+                try:
+                    tr[:3, :] = np.array(values.split(), dtype=float).reshape(3, 4)
+                except ValueError as e:
+                    raise ValueError(f"{calib_path}: Tr: {e}") from None
                 return tr
-    raise SystemExit(f"{calib_path}: no Tr line")
+    raise ValueError(f"{calib_path}: no Tr line")
 
 
 def segment_errors(gt, est, lengths):
@@ -65,28 +81,43 @@ def segment_errors(gt, est, lengths):
 
 
 def kitti_metric(gt, est):
-    """(translational error %, rotational error deg/100 m, segment lengths used)."""
     errors = segment_errors(gt, est, KITTI_LENGTHS) or segment_errors(gt, est, SHORT_RUN_LENGTHS)
     if not errors:
-        raise SystemExit("run is shorter than 10 m, nothing to score")
+        raise ValueError("run is shorter than 10 m, nothing to score")
     lengths, t_err, r_err = zip(*errors)
-    return 100 * np.mean(t_err), np.degrees(np.mean(r_err)) * 100, sorted(set(lengths))
+    return Metric(100 * np.mean(t_err), np.degrees(np.mean(r_err)), sorted(set(lengths)), len(errors))
 
 
 def update_csv(path, row):
     rows = {}
     if os.path.exists(path):
         with open(path, newline="") as f:
-            rows = {r["sequence"]: r for r in csv.DictReader(f)}
+            reader = csv.DictReader(f)
+            if reader.fieldnames == CSV_FIELDS:
+                rows = {r["sequence"]: r for r in reader}
+            elif reader.fieldnames:
+                print(f"{path}: old column layout, replaced with a new table", file=sys.stderr)
     rows[row["sequence"]] = row
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    with open(path, "w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=CSV_FIELDS)
-        writer.writeheader()
-        writer.writerows(rows[k] for k in sorted(rows))
+    tmp = f"{path}.{os.getpid()}.tmp"
+    f = open(tmp, "w", newline="")
+    try:
+        with f:
+            writer = csv.DictWriter(f, fieldnames=CSV_FIELDS)
+            writer.writeheader()
+            writer.writerows(rows[k] for k in sorted(rows))
+        os.replace(tmp, path)
+    except BaseException:
+        os.unlink(tmp)
+        raise
 
 
 def plot_trajectory(path, seq, gt, est, label):
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
     fig, ax = plt.subplots(figsize=(7, 7))
     ax.plot(gt[:, 0, 3], gt[:, 2, 3], color="#257de0", lw=2, label="ground truth")
     ax.plot(est[:, 0, 3], est[:, 2, 3], color="#f47230", lw=2, label="IMLS-SLAM")
@@ -102,38 +133,55 @@ def plot_trajectory(path, seq, gt, est, label):
     plt.close(fig)
 
 
+def evaluate(seq_dir, estimate, runtime, results):
+    seq = os.path.basename(os.path.abspath(seq_dir))
+    if not os.path.isdir(seq_dir):
+        raise ValueError(f"{seq_dir}: no such sequence directory")
+    poses_path = os.path.join(seq_dir, "poses.txt")
+    if not os.path.exists(poses_path):
+        raise ValueError(f"{poses_path} not found; KITTI has ground truth for sequences 00 to 10 only")
+    tr = load_velo_to_cam(os.path.join(seq_dir, "calib.txt"))
+    est = load_poses(estimate)
+    if len(est) == 0:
+        raise ValueError(f"{estimate}: estimate file is empty")
+    est = tr @ est @ np.linalg.inv(tr)
+    gt = load_poses(poses_path)
+    if len(est) > len(gt):
+        raise ValueError(f"{estimate}: {len(est)} poses but sequence {seq} has {len(gt)}")
+    gt = gt[: len(est)]
+
+    metric = kitti_metric(gt, est)
+    lengths = metric.lengths
+    segments = f"{lengths[0]}-{lengths[-1]}" if len(lengths) > 1 else str(lengths[0])
+    update_csv(
+        os.path.join(results, "metrics.csv"),
+        {
+            "sequence": seq,
+            "frames": len(est),
+            "segments_m": segments,
+            "n_segments": metric.n_segments,
+            "t_err_pct": f"{metric.t_err_pct:.4f}",
+            "r_err_deg_per_m": f"{metric.r_err_deg_per_m:.6f}",
+            "runtime_s": "" if runtime is None else f"{runtime:.1f}",
+        },
+    )
+    label = f"{metric.t_err_pct:.2f} %, {metric.r_err_deg_per_m:.5f} deg/m over {segments} m segments"
+    plot_trajectory(os.path.join(results, "figures", f"{seq}_trajectory.png"), seq, gt, est, label)
+    print(f"sequence {seq}: {len(est)} frames, {metric.n_segments} segments, {label}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("sequence_dir", help="KITTI sequence directory holding poses.txt and calib.txt, e.g. data/kitti/00")
     ap.add_argument("estimate", help="poses written by slam: one 3x4 Velodyne pose per line, first one identity")
     ap.add_argument("--runtime", type=float, help="wall time of the slam run in seconds, stored in the CSV")
-    ap.add_argument("--results", default="results", help="output directory (default: results)")
+    ap.add_argument("--results", default=os.path.join(ROOT, "results"),
+                    help="output directory (default: results in the project root)")
     args = ap.parse_args()
-
-    seq = os.path.basename(os.path.normpath(args.sequence_dir))
-    tr = load_velo_to_cam(os.path.join(args.sequence_dir, "calib.txt"))
-    est = tr @ load_poses(args.estimate) @ np.linalg.inv(tr)
-    gt = load_poses(os.path.join(args.sequence_dir, "poses.txt"))
-    if len(est) > len(gt):
-        raise SystemExit(f"{args.estimate}: {len(est)} poses but sequence {seq} has {len(gt)}")
-    gt = gt[: len(est)]
-
-    t_err, r_err, lengths = kitti_metric(gt, est)
-    segments = f"{lengths[0]}-{lengths[-1]}" if len(lengths) > 1 else str(lengths[0])
-    update_csv(
-        os.path.join(args.results, "metrics.csv"),
-        {
-            "sequence": seq,
-            "frames": len(est),
-            "segments_m": segments,
-            "t_err_pct": f"{t_err:.4f}",
-            "r_err_deg_per_100m": f"{r_err:.4f}",
-            "runtime_s": "" if args.runtime is None else f"{args.runtime:.1f}",
-        },
-    )
-    label = f"{t_err:.2f} %, {r_err:.3f} deg/100 m over {segments} m segments"
-    plot_trajectory(os.path.join(args.results, "figures", f"{seq}_trajectory.png"), seq, gt, est, label)
-    print(f"sequence {seq}: {len(est)} frames, {label}")
+    try:
+        evaluate(args.sequence_dir, args.estimate, args.runtime, args.results)
+    except (OSError, ValueError) as e:
+        sys.exit(f"evaluate.py: {e}")
 
 
 if __name__ == "__main__":

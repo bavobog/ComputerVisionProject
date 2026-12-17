@@ -21,6 +21,8 @@ VELODYNE_ZIP = "data_odometry_velodyne.zip"
 CALIB_ZIP = "data_odometry_calib.zip"
 POSES_ZIP = "data_odometry_poses.zip"
 LAST_GT_SEQUENCE = 10
+LAST_SEQUENCE = 21
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 LOCAL_HEADER = struct.Struct("<4s5H3L2H")
 LOCAL_EXTRA_SLACK = 256
@@ -124,10 +126,13 @@ def parse_frames(spec):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--root", default="data/kitti", help="data directory (default: data/kitti)")
+    ap.add_argument("--root", default=os.path.join(ROOT, "data", "kitti"),
+                    help="data directory (default: data/kitti in the project root)")
     ap.add_argument("--seq", type=int, required=True, help="odometry sequence, 0 to 21")
     ap.add_argument("--frames", default=":", help="python-style slice, e.g. 0:50 (default: all)")
     args = ap.parse_args()
+    if not 0 <= args.seq <= LAST_SEQUENCE:
+        sys.exit(f"sequence {args.seq} does not exist, KITTI odometry has sequences 0 to {LAST_SEQUENCE}")
 
     seq = f"{args.seq:02d}"
     out = os.path.join(os.path.expanduser(args.root), seq)

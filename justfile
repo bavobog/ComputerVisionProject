@@ -16,7 +16,7 @@ test type="Debug": (build type)
 data seq="0" frames=":":
     python3 tools/fetch_kitti.py --root "{{data_dir}}/kitti" --seq {{seq}} --frames {{frames}}
 
-# Top-down plot of one cached scan, e.g. `just plot-scan 0 0`.
+# Top-down plot of one fetched scan, e.g. `just plot-scan 0 0`.
 plot-scan seq="0" frame="0":
     just data {{seq}} {{frame}}:$(({{frame}} + 1))
     python3 tools/plot.py scan "{{data_dir}}/kitti/$(printf %02d {{seq}})/velodyne/$(printf %06d {{frame}}).bin" \
