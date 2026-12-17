@@ -14,12 +14,12 @@ test type="Debug": (build type)
 
 # Fetch KITTI odometry frames, calib and ground truth into data/, e.g. `just data 0 0:120`. Reruns skip what is present.
 data seq="0" frames=":":
-    python3 tools/fetch_kitti.py --root "{{data_dir}}/kitti" --seq {{seq}} --frames {{frames}}
+    python3 code/fetch_kitti.py --root "{{data_dir}}/kitti" --seq {{seq}} --frames {{frames}}
 
 # Top-down plot of one cached scan, e.g. `just plot-scan 0 0`.
 plot-scan seq="0" frame="0":
     just data {{seq}} {{frame}}:$(({{frame}} + 1))
-    python3 tools/plot.py scan "{{data_dir}}/kitti/$(printf %02d {{seq}})/velodyne/$(printf %06d {{frame}}).bin" \
+    python3 code/plot.py scan "{{data_dir}}/kitti/$(printf %02d {{seq}})/velodyne/$(printf %06d {{frame}}).bin" \
         "out/scan_$(printf %02d_%06d {{seq}} {{frame}}).png"
 
 clean:

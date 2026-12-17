@@ -30,5 +30,5 @@ data/*
 !data/README-data.txt
 results/
 
-# Submission zip made by tools/package.sh
+# Submission zip made by code/package.sh
 dist/
