@@ -20,6 +20,7 @@ const int kMapScans = 100;
 const size_t kMaxScanPoints = 130000; // MapManager::addScan throws for a scan with more points after small-object removal
 const int kSamplesPerList = 100;
 const double kOutlierRadius = 0.20;
+const double kFirstStepRadius = 1.0; // about one city-speed step between two 10 Hz scans
 
 std::vector<Point3D> toPoints(const PointCloud& cloud) {
     std::vector<Point3D> points;
@@ -76,8 +77,16 @@ int main(int argc, char** argv) {
 
         Eigen::Isometry3d pose = Eigen::Isometry3d::Identity();
         if (frame > 0) {
-            const Eigen::Isometry3d guess =
+            Eigen::Isometry3d guess =
                 frame > 1 ? predictNextPose(poses[frame - 2], poses[frame - 1]) : poses[frame - 1];
+            if (frame == 1) {
+                // Frame 1 has no predicted step and the matcher only recovers errors below r,
+                // so match with a wide radius first
+                ImlsConfig coarse;
+                coarse.r = kFirstStepRadius;
+                const FeatureExtractor coarseExtractor(kSamplesPerList, kFirstStepRadius);
+                guess = ImlsMatcher(coarse).match(map, coarseExtractor.selectObservabilitySamples(scan, map, guess), guess).pose;
+            }
             pose = matcher.match(map, extractor.selectObservabilitySamples(scan, map, guess), guess).pose;
         }
         poses.push_back(pose);
