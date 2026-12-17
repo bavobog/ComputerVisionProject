@@ -78,7 +78,7 @@ void testImlsProjection() {
     }
     CHECK(!matcher.projectPoint(flat_map, Eigen::Vector3d(0.0, 0.0, 1.0)).has_value());
 
-    // 1e. Curved surface: Fibonacci sphere of radius 5 m.
+    // 1c. Curved surface: Fibonacci sphere of radius 5 m.
     std::vector<Point3D> sphere;
     constexpr int kN = 40000;
     constexpr double kPi = 3.14159265358979323846;
@@ -218,24 +218,16 @@ void testIcpRegistration() {
     }
 
     ImlsMatcher matcher(ImlsConfig{0.06, 0.20, 20, 6});
-    MatchResult res = matcher.match(map, samples, Eigen::Isometry3d::Identity());
-
-    Eigen::Isometry3d pose_err = res.pose.inverse() * true_pose;
-    std::cout << "    ICP iterations = " << res.iterations
-              << ", correspondences = " << res.correspondences
-              << ", rms = " << res.rms_distance << " m"
-              << ", trans_err = " << pose_err.translation().norm() << " m"
+    Eigen::Isometry3d pose_err = matcher.match(map, samples, Eigen::Isometry3d::Identity()).inverse() * true_pose;
+    std::cout << "    trans_err = " << pose_err.translation().norm() << " m"
               << ", rot_err = " << Eigen::AngleAxisd(pose_err.linear()).angle() << " rad"
               << std::endl;
-    CHECK(res.iterations > 0);
-    CHECK(res.correspondences >= 500);
-    CHECK(res.rms_distance < 1e-2);
     CHECK(Eigen::AngleAxisd(pose_err.linear()).angle() < 1e-3);
     CHECK(pose_err.translation().norm() < 2e-3);
 }
 
-// Generate an L-shaped 3D room visible from `sensor_pose` (ground + 3 non-parallel walls so all 6 DoF
-// are observable), returned in the sensor's local frame without precomputed normals.
+// A box room (floor, two side walls and an end wall, so all 6 DoF are observable) as seen from
+// `sensor_pose`, in the sensor's frame and without normals.
 std::vector<Point3D> generateRoomScanInSensorFrame(const Eigen::Isometry3d& sensor_pose) {
     std::vector<Point3D> world_pts;
     addPlanePoints(world_pts, {-4, -2, 0}, {8, 0, 0}, {0, 12, 0}, 40, 60, false); // Floor Z = 0
@@ -266,10 +258,8 @@ void testEndToEnd() {
         gt.translation() << 0.02 * f, 0.12 * f, 0.005 * f;
         gt_poses.push_back(gt);
 
-        // Raw sensor-frame scan (no normals yet).
         std::vector<Point3D> scan = generateRoomScanInSensorFrame(gt);
 
-        // PCA normals (unoriented) & planarity a2D.
         extractor.computeNormalsAndPlanarity(scan, 10);
 
         Eigen::Isometry3d pose = Eigen::Isometry3d::Identity();
@@ -281,7 +271,7 @@ void testEndToEnd() {
             std::vector<Point3D> samples = extractor.selectObservabilitySamples(scan, map, guess);
             CHECK(!samples.empty());
 
-            pose = matcher.match(map, samples, guess).pose;
+            pose = matcher.match(map, samples, guess);
         }
 
         est_poses.push_back(pose);

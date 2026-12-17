@@ -23,10 +23,12 @@ std::vector<Point3D> lineScan(double x0, size_t count) {
 }
 
 size_t neighboursOf(const MapManager& map, double x) {
-    std::vector<Point3D> neighbors;
-    map.queryRadius(Eigen::Vector3d(x, 0.0, 0.0), 0.1, neighbors);
-    for (const Point3D& p : neighbors) CHECK(p.a2d == x);
-    return neighbors.size();
+    size_t count = 0;
+    map.forEachInRadius(Eigen::Vector3d(x, 0.0, 0.0), 0.1, [&](const Point3D& p) {
+        CHECK(p.a2d == x);
+        ++count;
+    });
+    return count;
 }
 
 void testWindowEvictsOldestScans() {
@@ -70,7 +72,7 @@ void testOversizedScanThrows() {
     CHECK(map.isEmpty());
 }
 
-// Positions of the points in `scans` within r of q (d < r, or d <= r when `inclusive`), sorted.
+// Positions of the points in `scans` within r of q (d < r, or d <= r when `inclusive`).
 std::vector<Eigen::Vector3d> bruteForce(const std::deque<std::vector<Point3D>>& scans,
                                         const Eigen::Vector3d& q, double r, bool inclusive) {
     std::vector<Eigen::Vector3d> found;
@@ -108,10 +110,8 @@ void testQueriesMatchBruteForce() {
         for (int i = 0; i < 40; ++i) {
             const Eigen::Vector3d q(query(rng), query(rng), query(rng));
             for (const double r : {0.05, 0.2, 1.0}) {
-                std::vector<Point3D> neighbors;
-                map.queryRadius(q, r, neighbors);
                 std::vector<Eigen::Vector3d> got;
-                for (const Point3D& p : neighbors) got.push_back(p.position);
+                map.forEachInRadius(q, r, [&got](const Point3D& p) { got.push_back(p.position); });
                 std::vector<Eigen::Vector3d> want = bruteForce(window, q, r, false);
                 std::sort(got.begin(), got.end(), lexLess);
                 std::sort(want.begin(), want.end(), lexLess);
@@ -123,14 +123,14 @@ void testQueriesMatchBruteForce() {
 }
 
 void testRadiusBoundary() {
-    std::cout << "[4] A point at exactly r: hasCloseNeighbor counts it, queryRadius does not..." << std::endl;
+    std::cout << "[4] A point at exactly r: hasCloseNeighbor counts it, forEachInRadius does not..." << std::endl;
     MapManager map(2, 1);
     Point3D p;
     p.position = Eigen::Vector3d(0.25, 0.0, 0.0);
     map.addScan({p});
-    std::vector<Point3D> neighbors;
-    map.queryRadius(Eigen::Vector3d::Zero(), 0.25, neighbors);
-    CHECK(neighbors.empty());
+    bool visited = false;
+    map.forEachInRadius(Eigen::Vector3d::Zero(), 0.25, [&visited](const Point3D&) { visited = true; });
+    CHECK(!visited);
     CHECK(map.hasCloseNeighbor(Eigen::Vector3d::Zero(), 0.25));
     CHECK(!map.hasCloseNeighbor(Eigen::Vector3d::Zero(), 0.2499));
 }
