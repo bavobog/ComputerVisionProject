@@ -22,7 +22,7 @@ const size_t kMaxScanPoints = 130000; // MapManager::addScan throws for a scan w
 const int kSamplesPerList = 100;
 const double kOutlierRadius = 0.20;
 const double kFirstStepRadius = 1.0; // about one city-speed step between two 10 Hz scans
-const float kClusterRadius = 0.75f; // m, small-object clustering; the paper (section II) uses 0.5
+const float kClusterRadius = 0.5f; // m, small-object clustering, as in the paper (section II); 0.75 was our earlier value
 
 void toPoints(const PointCloud& cloud, std::vector<Point3D>& points) {
     points.clear();
