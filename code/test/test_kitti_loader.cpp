@@ -1,5 +1,5 @@
 // Characterization test: pins the current behaviour of Task A's kittiLoader.
-#include "PointCloud.h"
+#include "KittiLoader.h"
 #include "check.h"
 
 #include <cstdint>
@@ -20,30 +20,30 @@ void writeFloats(const fs::path& path, const std::vector<float>& values, size_t 
     for (size_t i = 0; i < extraBytes; ++i) file.put('\0');
 }
 
-bool samePoint(const tPoint& p, float x, float y, float z, float reflectance) {
-    return p.x == x && p.y == y && p.z == z && p.reflectance == reflectance;
+bool samePoint(const Point3D& p, float x, float y, float z) {
+    return p.position == Eigen::Vector3d(x, y, z);
 }
 
-void testRecordsAndReflectance(const fs::path& dir) {
+void testReadsPositions(const fs::path& dir) {
     const fs::path bin = dir / "two.bin";
     writeFloats(bin, {1, 2, 3, 0.5f, -4, 5.5f, -6, 0.1f});
 
-    PointCloud cloud;
+    std::vector<Point3D> cloud;
     kittiLoader(bin.string(), cloud);
-    CHECK(cloud.points.size() == 2);
-    if (cloud.points.size() != 2) return;
-    CHECK(samePoint(cloud.points[0], 1, 2, 3, 0.5f));
-    CHECK(samePoint(cloud.points[1], -4, 5.5f, -6, 0.1f));
+    CHECK(cloud.size() == 2);
+    if (cloud.size() != 2) return;
+    CHECK(samePoint(cloud[0], 1, 2, 3));
+    CHECK(samePoint(cloud[1], -4, 5.5f, -6));
 }
 
 void testTrailingPartialRecordIsDropped(const fs::path& dir) {
     const fs::path bin = dir / "partial.bin";
     writeFloats(bin, {1, 2, 3, 4, 5, 6, 7}, 2);  // one record, then 3 floats and 2 stray bytes
 
-    PointCloud cloud;
+    std::vector<Point3D> cloud;
     kittiLoader(bin.string(), cloud);
-    CHECK(cloud.points.size() == 1);
-    if (!cloud.points.empty()) CHECK(samePoint(cloud.points[0], 1, 2, 3, 4));
+    CHECK(cloud.size() == 1);
+    if (!cloud.empty()) CHECK(samePoint(cloud[0], 1, 2, 3));
 }
 
 void testReadsAtMost250kPoints(const fs::path& dir) {
@@ -54,9 +54,9 @@ void testReadsAtMost250kPoints(const fs::path& dir) {
     const fs::path bin = dir / "large.bin";
     writeFloats(bin, values);
 
-    PointCloud cloud;
+    std::vector<Point3D> cloud;
     kittiLoader(bin.string(), cloud);
-    CHECK(cloud.points.size() == 250000);
+    CHECK(cloud.size() == 250000);
 }
 
 void testReplacesThePreviousScan(const fs::path& dir) {
@@ -65,17 +65,17 @@ void testReplacesThePreviousScan(const fs::path& dir) {
     writeFloats(first, {1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3});
     writeFloats(second, {7, 8, 9, 0.25f});
 
-    PointCloud cloud;
+    std::vector<Point3D> cloud;
     kittiLoader(first.string(), cloud);
     kittiLoader(second.string(), cloud);
-    CHECK(cloud.points.size() == 1);
-    if (!cloud.points.empty()) CHECK(samePoint(cloud.points[0], 7, 8, 9, 0.25f));
+    CHECK(cloud.size() == 1);
+    if (!cloud.empty()) CHECK(samePoint(cloud[0], 7, 8, 9));
 }
 
 void testMissingFileThrows(const fs::path& dir) {
     bool threw = false;
     try {
-        PointCloud cloud;
+        std::vector<Point3D> cloud;
         kittiLoader((dir / "missing.bin").string(), cloud);
     } catch (const std::runtime_error&) {
         threw = true;
@@ -89,7 +89,7 @@ int main() {
     const fs::path dir = fs::temp_directory_path() / "imls_test_kittiLoader";
     fs::create_directories(dir);
 
-    testRecordsAndReflectance(dir);
+    testReadsPositions(dir);
     testTrailingPartialRecordIsDropped(dir);
     testReadsAtMost250kPoints(dir);
     testReplacesThePreviousScan(dir);

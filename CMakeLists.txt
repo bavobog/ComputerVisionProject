@@ -40,10 +40,8 @@ endif()
 
 # Core IMLS-SLAM library: ground and small-object removal, features, map and matcher
 add_library(imls STATIC
-        code/PointCloud.h
-        code/PointCloud.cpp
-        code/PointCloudAdaptor.h
-        code/PointCloudAdaptor.cpp
+        code/KittiLoader.h
+        code/KittiLoader.cpp
         code/GroundDetection.h
         code/GroundDetection.cpp
         code/SmallObjectRemoval.h

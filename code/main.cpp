@@ -1,8 +1,7 @@
 #include "FeatureExtractor.h"
 #include "ImlsMatcher.h"
+#include "KittiLoader.h"
 #include "MapManager.h"
-#include "PointCloud.h"
-#include "PointCloudAdaptor.h"
 #include "SmallObjectRemoval.h"
 #include "Transforms.h"
 
@@ -24,20 +23,21 @@ const int kMapScans = 100;
 const int kSamplesPerList = 100;
 const double kOutlierRadius = 0.20;
 const double kFirstStepRadius = 1.0; // about one city-speed step between two 10 Hz scans
-const float kClusterRadius = 0.5f; // m, small-object clustering, as in the paper (section III)
+const double kClusterRadius = 0.5; // m, small-object clustering, as in the paper (section III)
 const double kVerticalAngleCorrection = 0.22 * M_PI / 180.0; // rad, the paper's KITTI calibration (section VI-B)
 
 // KITTI's scans have every beam too low.
 // Raises each point by kVerticalAngleCorrection as seen from the sensor.
-void correctVerticalAngle(PointCloud& cloud) {
-    const float c = std::cos(kVerticalAngleCorrection), s = std::sin(kVerticalAngleCorrection);
-    for (tPoint& p : cloud.points) {
-        const float r = std::hypot(p.x, p.y);
+void correctVerticalAngle(std::vector<Point3D>& scan) {
+    const double c = std::cos(kVerticalAngleCorrection), s = std::sin(kVerticalAngleCorrection);
+    for (Point3D& point : scan) {
+        Eigen::Vector3d& p = point.position;
+        const double r = std::hypot(p.x(), p.y());
         if (r == 0) continue;
-        const float k = (r * c - p.z * s) / r;
-        p.z = r * s + p.z * c;
-        p.x *= k;
-        p.y *= k;
+        const double k = (r * c - p.z() * s) / r;
+        p.z() = r * s + p.z() * c;
+        p.x() *= k;
+        p.y() *= k;
     }
 }
 
@@ -57,7 +57,7 @@ double lap(Clock::time_point& t) {
 struct ScanTimes {
     double load = 0;      // reading the scan and correctVerticalAngle
     double ground = 0;    // KD-tree build, ground detection and small-object removal
-    double normals = 0;   // copy into Point3D, normals and planarity
+    double normals = 0;   // normals and planarity
     double mapWait = 0;   // waiting for the previous scan's map insert
     double match = 0;     // sample selection and IMLS matching
     double mapInsert = 0; // MapManager::addScan
@@ -93,11 +93,6 @@ void saveSamples(const std::string& path, const std::vector<Point3D>& scan, cons
     for (const Point3D& p : samples) file << p.position.x() << ' ' << p.position.y() << ' ' << p.position.z() << " 1\n";
 }
 
-void toPoints(const PointCloud& cloud, std::vector<Point3D>& points) {
-    points.clear();
-    for (const tPoint& p : cloud.points) points.push_back(Point3D{Eigen::Vector3d(p.x, p.y, p.z)});
-}
-
 } // namespace
 
 int main(int argc, char** argv) {
@@ -124,7 +119,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     const std::string sequenceDir = args[0];
-    const float clusterRadius = args.size() == 4 ? std::strtof(args[3].c_str(), nullptr) : kClusterRadius;
+    const double clusterRadius = args.size() == 4 ? std::strtod(args[3].c_str(), nullptr) : kClusterRadius;
     if (!(clusterRadius > 0)) {
         std::cerr << "cluster radius must be a positive number of meters, got " << args[3] << "\n";
         return 2;
@@ -135,8 +130,6 @@ int main(int argc, char** argv) {
     std::vector<Eigen::Isometry3d> poses;
     std::future<void> mapUpdate; // the previous scan's map insert overlaps this scan's preprocessing
 
-    PointCloud cloud;
-    PointCloudAdaptor adaptor(cloud);
     SmallObjectRemovalBuffers smallObjectBuffers;
     std::vector<Point3D> scan;
     std::vector<ScanTimes> times(frames); // never resized, so each map insert can write its own row
@@ -155,13 +148,13 @@ int main(int argc, char** argv) {
         Clock::time_point t = start;
         char name[32];
         std::snprintf(name, sizeof name, "/velodyne/%06d.bin", frame);
-        kittiLoader(sequenceDir + name, cloud);
-        correctVerticalAngle(cloud);
+        kittiLoader(sequenceDir + name, scan);
+        correctVerticalAngle(scan);
         time.load = lap(t);
-        const KDTree tree(3, adaptor);
-        removeSmallObjects(cloud, tree, clusterRadius, smallObjectBuffers);
+        const ScanPointCloudAdaptor adaptor{scan};
+        const ScanKDTree tree(3, adaptor);
+        removeSmallObjects(scan, tree, clusterRadius, smallObjectBuffers);
         time.ground = lap(t);
-        toPoints(cloud, scan);
         computeNormalsAndPlanarity(scan);
         time.normals = lap(t);
 

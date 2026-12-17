@@ -1,31 +1,9 @@
 #include "FeatureExtractor.h"
 #include "MapManager.h"
-#include "nanoflann.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
-
-namespace {
-
-struct ScanPointCloudAdaptor {
-    const std::vector<Point3D>& pts;
-
-    [[nodiscard]] inline size_t kdtree_get_point_count() const { return pts.size(); }
-
-    [[nodiscard]] inline double kdtree_get_pt(const size_t idx, const size_t dim) const {
-        return pts[idx].position[dim];
-    }
-
-    template <class BBOX>
-    bool kdtree_get_bbox(BBOX&) const { return false; }
-};
-
-using ScanKDTree = nanoflann::KDTreeSingleIndexAdaptor<
-    nanoflann::L2_Simple_Adaptor<double, ScanPointCloudAdaptor>,
-    ScanPointCloudAdaptor, 3, uint32_t>;
-
-} // namespace
 
 void computeNormalsAndPlanarity(std::vector<Point3D>& scan_points, int k_neighbors) {
     const size_t num_points = scan_points.size();
