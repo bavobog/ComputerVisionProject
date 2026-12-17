@@ -45,6 +45,16 @@ def load_velo_to_cam(calib_path):
     raise SystemExit(f"{calib_path}: no Tr line")
 
 
+def align(gt, est):
+    """est moved by the rotation and translation that best fit its positions to gt's (Kabsch)."""
+    p, q = est[:, :3, 3] - est[:, :3, 3].mean(0), gt[:, :3, 3] - gt[:, :3, 3].mean(0)
+    u, _, vt = np.linalg.svd(q.T @ p)
+    fit = np.eye(4)
+    fit[:3, :3] = u @ np.diag([1, 1, np.linalg.det(u @ vt)]) @ vt
+    fit[:3, 3] = gt[:, :3, 3].mean(0) - fit[:3, :3] @ est[:, :3, 3].mean(0)
+    return fit @ est
+
+
 def segment_errors(gt, est, lengths):
     """(length, translation error / length, rotation error in rad / length) for every devkit segment."""
     steps = np.linalg.norm(np.diff(gt[:, :3, 3], axis=0), axis=1)
@@ -130,7 +140,8 @@ def main():
         },
     )
     label = f"{t_err:.2f} %, {r_err:.4f} deg/m over {segments} m segments"
-    plot_trajectory(os.path.join(args.results, "figures", f"{seq}_trajectory.png"), seq, gt, est, label)
+    plot_trajectory(os.path.join(args.results, "figures", f"{seq}_trajectory.png"), seq, gt, align(gt, est),
+                    label + "\nestimate rigidly aligned to ground truth")
     print(f"sequence {seq}: {len(est)} frames, {label}")
 
 
