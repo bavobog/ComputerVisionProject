@@ -270,7 +270,7 @@ void testEndToEnd() {
         std::vector<Point3D> scan = generateRoomScanInSensorFrame(gt);
 
         // PCA normals (unoriented) & planarity a2D.
-        extractor.computeNormalsAndPlanarity(scan, 10);
+        extractor.computeNormalsAndPlanarity(scan);
 
         Eigen::Isometry3d pose = Eigen::Isometry3d::Identity();
         if (f > 0) {
