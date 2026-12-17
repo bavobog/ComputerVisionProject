@@ -16,15 +16,10 @@ struct ImlsConfig {
     size_t min_correspondences = 6;
 };
 
-struct SurfaceProjection {
-    Eigen::Vector3d point;     // Projected point y = x - I(x) * n on the IMLS surface
-    Eigen::Vector3d normal;    // Unit surface normal n from the PCA of the map neighbors
-};
-
 struct Correspondence {
     Eigen::Vector3d source;    // Transformed sample point x in world frame
-    Eigen::Vector3d target;    // Projected point y on the IMLS surface
-    Eigen::Vector3d normal;    // Unit surface normal n at target
+    Eigen::Vector3d target;    // Projected point y = x - I(x) * n on the IMLS surface
+    Eigen::Vector3d normal;    // Unit surface normal n from the PCA of the map neighbors
 };
 
 class ImlsMatcher {
@@ -32,7 +27,7 @@ public:
     explicit ImlsMatcher(ImlsConfig config = ImlsConfig{});
 
     // Project a single world-frame query point onto the IMLS surface defined by `map`.
-    std::optional<SurfaceProjection> projectPoint(
+    std::optional<Correspondence> projectPoint(
         const MapManager& map,
         const Eigen::Vector3d& query) const;
 

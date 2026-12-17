@@ -59,10 +59,7 @@ add_library(imls STATIC
         code/Transforms.cpp
 )
 
-target_include_directories(imls PUBLIC
-        ${CMAKE_CURRENT_SOURCE_DIR}
-        ${CMAKE_CURRENT_SOURCE_DIR}/code
-)
+target_include_directories(imls PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/code)
 
 target_link_libraries(imls PUBLIC
         Eigen3::Eigen
@@ -74,28 +71,9 @@ add_executable(slam
 )
 target_link_libraries(slam PRIVATE imls)
 
-add_executable(test_features
-        code/test/test_features.cpp
-)
-target_link_libraries(test_features PRIVATE imls)
-
-add_executable(test_imls_matcher
-        code/test/test_imls_matcher.cpp
-)
-target_link_libraries(test_imls_matcher PRIVATE imls)
-
-add_executable(test_kitti_loader
-        code/test/test_kittiLoader.cpp
-)
-target_link_libraries(test_kitti_loader PRIVATE imls)
-
-add_executable(test_map_manager
-        code/test/test_map_manager.cpp
-)
-target_link_libraries(test_map_manager PRIVATE imls)
-
 enable_testing()
-add_test(NAME test_features COMMAND test_features)
-add_test(NAME test_imls_matcher COMMAND test_imls_matcher)
-add_test(NAME test_kitti_loader COMMAND test_kitti_loader)
-add_test(NAME test_map_manager COMMAND test_map_manager)
+foreach(test test_features test_imls_matcher test_kitti_loader test_map_manager)
+    add_executable(${test} code/test/${test}.cpp)
+    target_link_libraries(${test} PRIVATE imls)
+    add_test(NAME ${test} COMMAND ${test})
+endforeach()

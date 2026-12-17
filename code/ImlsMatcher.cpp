@@ -16,7 +16,7 @@ using Matrix6d = Eigen::Matrix<double, kDof, kDof>;
 
 ImlsMatcher::ImlsMatcher(ImlsConfig config) : config_(config) {}
 
-std::optional<SurfaceProjection> ImlsMatcher::projectPoint(
+std::optional<Correspondence> ImlsMatcher::projectPoint(
     const MapManager& map,
     const Eigen::Vector3d& query) const
 {
@@ -47,7 +47,7 @@ std::optional<SurfaceProjection> ImlsMatcher::projectPoint(
     const Eigen::Vector3d normal = pca.eigenvectors().col(0).normalized();
 
     const double distance = -normal.dot(weighted_sum / weight_sum);
-    return SurfaceProjection{query - distance * normal, normal};
+    return Correspondence{query, query - distance * normal, normal};
 }
 
 Eigen::Isometry3d ImlsMatcher::solvePointToPlaneStep(
@@ -88,12 +88,7 @@ Eigen::Isometry3d ImlsMatcher::solvePointToPlaneStep(
     }
 
     const Vector6d& evals = eig.eigenvalues();
-    const double max_eval = evals.maxCoeff();
-    if (max_eval <= 0.0) {
-        return Eigen::Isometry3d::Identity();
-    }
-
-    const double cutoff = kEigenRelTol * max_eval;
+    const double cutoff = kEigenRelTol * evals.maxCoeff();
     Vector6d proj = eig.eigenvectors().transpose() * Atb;
     Vector6d scaled = Vector6d::Zero();
     for (int i = 0; i < kDof; ++i) {
@@ -131,12 +126,7 @@ Eigen::Isometry3d ImlsMatcher::match(
     for (int it = 0; it < config_.max_iterations; ++it) {
         #pragma omp parallel for schedule(static)
         for (int i = 0; i < static_cast<int>(samples.size()); ++i) {
-            Eigen::Vector3d x = pose * samples[i].position;
-            if (auto proj = projectPoint(map, x)) {
-                slots[i] = Correspondence{x, proj->point, proj->normal};
-            } else {
-                slots[i].reset();
-            }
+            slots[i] = projectPoint(map, pose * samples[i].position);
         }
 
         // Compact in index order for deterministic normal-equation accumulation.

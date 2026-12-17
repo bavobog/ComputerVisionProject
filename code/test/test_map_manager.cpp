@@ -143,7 +143,5 @@ int main() {
     testQueriesMatchBruteForce();
     testRadiusBoundary();
 
-    if (g_failures == 0) return 0;
-    std::cerr << g_failures << " check(s) failed.\n";
-    return 1;
+    return report();
 }
