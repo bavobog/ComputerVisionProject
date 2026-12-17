@@ -1,5 +1,4 @@
 #include "SmallObjectRemoval.h"
-#include <iostream>
 
 void removeSmallObjects(PointCloud& point_cloud, const KDTree& tree, float cluster_radius, SmallObjectRemovalBuffers& buffers) {
     std::vector<GroundDetectionData>& data = buffers.data;
@@ -146,17 +145,6 @@ void detectSmallObjects(const PointCloud& point_cloud, std::vector<GroundDetecti
             }
         }
     }
-
-    size_t removed_points = 0;
-
-    for (size_t i = 0; i < data.size(); i++) {
-        if (data[i].isSmallObject) {
-            removed_points++;
-        }
-    }
-    std::cout << "Number of clusters: " << clusters.size() << std::endl;
-    std::cout << "Removed points: " << removed_points << std::endl;
-    std::cout << "Removed percentage: " << 100.0f * removed_points / data.size() << "%" << std::endl;
 }
 
 void filterSmallObjects(PointCloud& point_cloud, const std::vector<GroundDetectionData>& data) {

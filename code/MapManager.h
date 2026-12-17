@@ -91,14 +91,7 @@ void MapManager::forEachCandidate(const Eigen::Vector3d& q, double r, F&& f) con
                 const Cell& cell = it->second;
                 for (size_t k = cell.head; k < cell.slots.size(); ++k) {
                     const Point3D& p = map_points_[cell.slots[k]];
-                    const double dx = q.x() - p.position.x();
-                    const double dy = q.y() - p.position.y();
-                    const double dz = q.z() - p.position.z();
-                    double d2 = 0.0;
-                    d2 += dx * dx;
-                    d2 += dy * dy;
-                    d2 += dz * dz;
-                    if (!f(d2, p)) return;
+                    if (!f((q - p.position).squaredNorm(), p)) return;
                 }
             }
         }

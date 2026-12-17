@@ -3,7 +3,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <numeric>
 
 FeatureExtractor::FeatureExtractor(size_t s_samples_per_list, double r_outlier_max, size_t max_scan_points)
     : s_samples_(s_samples_per_list), r_max_(r_outlier_max),
@@ -92,32 +91,26 @@ std::vector<Point3D> FeatureExtractor::selectObservabilitySamples(
 {
     const size_t num_points = scan_points.size();
     std::vector<std::array<double, 9>> all_scores(num_points);
+    std::vector<char> near_map(num_points); // only points with a map neighbor within r_max can be samples
     #pragma omp parallel for
     for (int i = 0; i < static_cast<int>(num_points); ++i) {
         all_scores[i] = computeObservabilityScores(scan_points[i]);
+        near_map[i] = map_manager.hasCloseNeighbor(predicted_pose * scan_points[i].position, r_max_);
+    }
+    std::vector<size_t> candidates;
+    for (size_t i = 0; i < num_points; ++i) {
+        if (near_map[i]) candidates.push_back(i);
     }
 
+    // The s best candidates of each of the 9 lists
+    const size_t s = std::min(s_samples_, candidates.size());
     std::vector<Point3D> selected_samples;
-    selected_samples.reserve(9 * s_samples_);
-
+    selected_samples.reserve(9 * s);
     for (size_t k = 0; k < 9; ++k) {
-        std::vector<size_t> indices(num_points);
-        std::iota(indices.begin(), indices.end(), 0);
-
-        std::sort(indices.begin(), indices.end(), [&](size_t a, size_t b) {
+        std::partial_sort(candidates.begin(), candidates.begin() + s, candidates.end(), [&](size_t a, size_t b) {
             return all_scores[a][k] > all_scores[b][k];
         });
-
-        size_t collected = 0;
-        for (size_t idx : indices) {
-            if (collected >= s_samples_) break;
-
-            const Point3D& candidate = scan_points[idx];
-            if (map_manager.hasCloseNeighbor(predicted_pose * candidate.position, r_max_)) {
-                selected_samples.push_back(candidate);
-                ++collected;
-            }
-        }
+        for (size_t j = 0; j < s; ++j) selected_samples.push_back(scan_points[candidates[j]]);
     }
 
     return selected_samples;

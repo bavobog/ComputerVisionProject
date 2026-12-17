@@ -71,6 +71,6 @@ void seedCandidates(const PointCloud& point_cloud, const std::vector<GroundDetec
 // The first of candidates from next on that is neither ground nor attempted, or data.size() if none.
 // Points only ever become ground or attempted, so next only moves forward.
 size_t seedSelection(const std::vector<GroundDetectionData>& data, const std::vector<bool>& attempted_seeds, const std::vector<size_t>& candidates, size_t& next);
-size_t growGroundRegion(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, GroundDetectionBuffers& buffers, float voxel_size, size_t idx_seed);
+void growGroundRegion(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, GroundDetectionBuffers& buffers, float voxel_size, size_t idx_seed);
 void voxelGrowing(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, GroundDetectionBuffers& buffers, float voxel_size);
 void detectGround(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, const KDTree& tree, GroundDetectionBuffers& buffers);
