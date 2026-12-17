@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds IMLS-SLAM, fetches KITTI odometry data into data/, runs slam and scores it into a fresh results/.
-#   bash run.sh                                 sequence 00, first 100 frames (about 10 min of slam on 8 threads)
+#   bash run.sh                                 sequence 00, first 100 frames
 #   SEQUENCES="00 05" FRAMES=200 bash run.sh    FRAMES=5000 runs whole sequences
 # Needs cmake >= 3.17, a C++17 compiler with OpenMP, and python3 with requirements.txt installed.
 # CMake fetches Eigen 3.4 when it is not installed.
