@@ -206,7 +206,7 @@ int main(int argc, char** argv) {
         std::fflush(stdout);
         time.total = std::chrono::duration<double>(Clock::now() - start).count();
         time.other = time.total - time.load - time.ground - time.normals - time.mapWait - time.match;
-        std::fprintf(stderr, "frame %d/%d %.2f s\n", frame, frames, time.total); // stdout is full of ground detection logs
+        std::fprintf(stderr, "frame %d/%d %.2f s\n", frame, frames, time.total);
     }
 
     if (mapUpdate.valid()) mapUpdate.get();

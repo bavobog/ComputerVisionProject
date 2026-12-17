@@ -1,5 +1,4 @@
 #include "GroundDetection.h"
-#include <iostream>
 #include <cmath>
 #include <algorithm>
 #include <stdexcept>
@@ -272,7 +271,7 @@ size_t seedSelection(const std::vector<GroundDetectionData>& data, const std::ve
     return data.size();
 }
 
-size_t growGroundRegion(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, GroundDetectionBuffers& buffers, float voxel_size, size_t idx_seed) {
+void growGroundRegion(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, GroundDetectionBuffers& buffers, float voxel_size, size_t idx_seed) {
 
     const float gamma = 0.15f;
     const float min_normal_dot = std::cos(30.0f * 3.14159265f / 180.0f);
@@ -316,7 +315,7 @@ size_t growGroundRegion(const PointCloud& point_cloud, std::vector<GroundDetecti
     }
 
     if (ground_points.size() < 3) {
-        return 0;
+        return;
     }
 
     // Refit initial plane
@@ -396,20 +395,18 @@ size_t growGroundRegion(const PointCloud& point_cloud, std::vector<GroundDetecti
 
     // Reject regions that are too small
     if (ground_points.size() < min_region_size) { // Don't know if necessary
-        return 0;
+        return;
     }
 
     // Reject regions with an excessively inclined final plane, still relatively horizontal
     if (std::abs(plane_normal.z()) < 0.9f) {
-        return 0;
+        return;
     }
 
     // Permanently classify accepted ground points
     for (size_t idx : ground_points) {
         data[idx].isGround = true;
     }
-
-    return ground_points.size();
 }
 
 void voxelGrowing(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, GroundDetectionBuffers& buffers, float voxel_size) {
@@ -421,12 +418,7 @@ void voxelGrowing(const PointCloud& point_cloud, std::vector<GroundDetectionData
 
     const int max_attempts_per_radius = 20;
 
-    size_t total_ground_points = 0;
-    int region_count = 0;
-
     for (float radius : search_radii) {
-
-        std::cout << "Searching seeds within " << radius << " m" << std::endl;
 
         seedCandidates(point_cloud, data, radius, buffers.seed_candidates);
         size_t next_candidate = 0;
@@ -443,54 +435,32 @@ void voxelGrowing(const PointCloud& point_cloud, std::vector<GroundDetectionData
             // Prevent selecting the same seed again
             attempted_seeds[idx_seed] = true;
 
-            size_t new_ground_points = growGroundRegion(point_cloud, data, buffers, voxel_size, idx_seed);
-
-            if (new_ground_points == 0) {
-                continue;
-            }
-
-            region_count++;
-            total_ground_points += new_ground_points;
-
-            std::cout << "Region " << region_count << ": " << new_ground_points << " ground points" << std::endl;
+            growGroundRegion(point_cloud, data, buffers, voxel_size, idx_seed);
         }
     }
-
-    std::cout << "Number of ground regions: " << region_count << std::endl;
-
-    std::cout << "Total ground points: " << total_ground_points << std::endl;
-
-    std::cout << "Ground percentage: " << 100.0f * total_ground_points/ point_cloud.points.size() << "%" << std::endl;
 }
 
 void detectGround(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, const KDTree& tree, GroundDetectionBuffers& buffers) {
-    std::cout << "Finding neighbours..." << std::endl;
     findNeighbours(point_cloud, data, tree);
 
-    std::cout << "Computing normals..." << std::endl;
     #pragma omp parallel for
     for (size_t i = 0; i < point_cloud.points.size(); i++) {
         computeNormals(point_cloud, data, i, false); // Non filtered normal 
     }
 
-    std::cout << "Computing filtered normals..." << std::endl;
     #pragma omp parallel for
     for (size_t i = 0; i < point_cloud.points.size(); i++) {
         computeNormals(point_cloud, data, i, true); // Filtered normal 
     }
 
-    std::cout << "Computing local planarity..." << std::endl;
     #pragma omp parallel for
     for (size_t i = 0; i < point_cloud.points.size(); i++) {
         computeLocalPlanarity(point_cloud, data, i);
     }
 
-    std::cout << "Voxel decomposition..." << std::endl;
     float voxel_size = 2;
 
     voxelDecomposition(point_cloud, buffers.voxels, voxel_size);
-    std::cout << "Number of voxels: " << buffers.voxels.num_voxels << std::endl;
-    std::cout << "Selecting ground seed..." << std::endl;
     voxelGrowing(point_cloud, data, buffers, voxel_size);
     
 }
