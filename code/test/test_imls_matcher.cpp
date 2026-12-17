@@ -54,7 +54,7 @@ void testImlsProjection() {
 
     // 1a. Empty map returns nullopt.
     MapManager empty_map(10);
-    ImlsMatcher matcher(ImlsConfig{0.06, 0.20, 20, 1e-5, 1e-4, 6});
+    ImlsMatcher matcher(ImlsConfig{0.06, 0.20, 20, 6});
     CHECK(!matcher.projectPoint(empty_map, Eigen::Vector3d::Zero()).has_value());
 
     // 1b. Flat plane projection & out-of-radius rejection.
@@ -92,7 +92,7 @@ void testImlsProjection() {
     }
     MapManager sphere_map(10);
     sphere_map.addScan(sphere);
-    ImlsMatcher sphere_matcher(ImlsConfig{0.10, 0.30, 20, 1e-5, 1e-4, 6});
+    ImlsMatcher sphere_matcher(ImlsConfig{0.10, 0.30, 20, 6});
 
     double worst_err = 0.0;
     for (int i = 0; i < 100; ++i) {
@@ -217,7 +217,7 @@ void testIcpRegistration() {
         samples.push_back(s);
     }
 
-    ImlsMatcher matcher(ImlsConfig{0.06, 0.20, 20, 1e-5, 1e-4, 6});
+    ImlsMatcher matcher(ImlsConfig{0.06, 0.20, 20, 6});
     MatchResult res = matcher.match(map, samples, Eigen::Isometry3d::Identity());
 
     Eigen::Isometry3d pose_err = res.pose.inverse() * true_pose;
@@ -251,7 +251,7 @@ void testEndToEnd() {
 
     FeatureExtractor extractor(100 /* s per list */, 0.30 /* r_max */);
     MapManager map(20 /* max scans */);
-    ImlsMatcher matcher(ImlsConfig{0.08, 0.30, 20, 1e-5, 1e-4, 6});
+    ImlsMatcher matcher(ImlsConfig{0.08, 0.30, 20, 6});
 
     const int num_frames = 8;
     std::vector<Eigen::Isometry3d> gt_poses;
