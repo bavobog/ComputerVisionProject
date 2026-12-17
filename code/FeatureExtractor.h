@@ -28,11 +28,14 @@ using ScanKDTree = nanoflann::KDTreeSingleIndexAdaptor<
     nanoflann::L2_Simple_Adaptor<double, ScanPointCloudAdaptor>,
     ScanPointCloudAdaptor, 3, uint32_t>;
 
+// For a KD-Tree that buildIndex() rebuilds in place for every scan, so its buffers are reused
+inline const nanoflann::KDTreeSingleIndexAdaptorParams kPerScanTreeParams(
+    10, nanoflann::KDTreeSingleIndexAdaptorFlags::SkipInitialBuildIndex);
+
 class FeatureExtractor {
 public:
     // max_scan_points sizes the normals KD-Tree up front; larger scans still work but grow it.
-    explicit FeatureExtractor(size_t s_samples_per_list = 100, double r_outlier_max = 0.20,
-                              size_t max_scan_points = 0);
+    explicit FeatureExtractor(size_t s_samples_per_list, double r_outlier_max, size_t max_scan_points = 0);
 
     // Compute per-point normal vector (via PCA) and planarity score a2D
     void computeNormalsAndPlanarity(std::vector<Point3D>& scan_points, int k_neighbors = 10);

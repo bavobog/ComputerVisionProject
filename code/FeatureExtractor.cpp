@@ -8,9 +8,7 @@
 FeatureExtractor::FeatureExtractor(size_t s_samples_per_list, double r_outlier_max, size_t max_scan_points)
     : s_samples_(s_samples_per_list), r_max_(r_outlier_max),
       scan_adaptor_(std::make_unique<ScanPointCloudAdaptor>()),
-      scan_tree_(std::make_unique<ScanKDTree>(
-          3, *scan_adaptor_,
-          nanoflann::KDTreeSingleIndexAdaptorParams(10, nanoflann::KDTreeSingleIndexAdaptorFlags::SkipInitialBuildIndex))) {
+      scan_tree_(std::make_unique<ScanKDTree>(3, *scan_adaptor_, kPerScanTreeParams)) {
     scan_tree_->vAcc_.reserve(max_scan_points);
 }
 

@@ -53,7 +53,7 @@ void testImlsProjection() {
     std::cout << "[1] Testing IMLS surface projection..." << std::endl;
 
     // 1a. Empty map returns nullopt.
-    MapManager empty_map(10);
+    MapManager empty_map(10, 1);
     ImlsMatcher matcher(ImlsConfig{0.06, 0.20, 20, 6});
     CHECK(!matcher.projectPoint(empty_map, Eigen::Vector3d::Zero()).has_value());
 
@@ -67,7 +67,7 @@ void testImlsProjection() {
             plane.push_back(pt);
         }
     }
-    MapManager flat_map(10);
+    MapManager flat_map(10, plane.size());
     flat_map.addScan(plane);
 
     auto proj = matcher.projectPoint(flat_map, Eigen::Vector3d(0.31, 0.22, 0.04));
@@ -90,7 +90,7 @@ void testImlsProjection() {
         Eigen::Vector3d u(rad * std::cos(phi), rad * std::sin(phi), z);
         sphere.push_back(Point3D{5.0 * u, -u, 1.0});
     }
-    MapManager sphere_map(10);
+    MapManager sphere_map(10, sphere.size());
     sphere_map.addScan(sphere);
     ImlsMatcher sphere_matcher(ImlsConfig{0.10, 0.30, 20, 6});
 
@@ -199,7 +199,7 @@ void testIcpRegistration() {
     addPlanePoints(room, {5, 0, 0}, {0, 5, 0}, {0, 0, 3}, 80, 50);
     addPlanePoints(room, {0, 5, 0}, {0, 0, 3}, {5, 0, 0}, 50, 80);
 
-    MapManager map(10);
+    MapManager map(10, room.size());
     map.addScan(room);
 
     Eigen::Isometry3d true_pose = Eigen::Isometry3d::Identity();
@@ -250,7 +250,7 @@ void testEndToEnd() {
     std::cout << "[4] Testing end-to-end FeatureExtractor + MapManager + ImlsMatcher..." << std::endl;
 
     FeatureExtractor extractor(100 /* s per list */, 0.30 /* r_max */);
-    MapManager map(20 /* max scans */);
+    MapManager map(20 /* max scans */, generateRoomScanInSensorFrame(Eigen::Isometry3d::Identity()).size());
     ImlsMatcher matcher(ImlsConfig{0.08, 0.30, 20, 6});
 
     const int num_frames = 8;

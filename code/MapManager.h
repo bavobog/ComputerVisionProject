@@ -15,7 +15,7 @@ class MapManager {
 public:
     // Allocates the whole window up front: max_scans * max_points_per_scan points.
     // Throws std::invalid_argument if max_scans is below 1 or the window exceeds 2^32 points.
-    explicit MapManager(int max_scans = 100, size_t max_points_per_scan = 130000);
+    explicit MapManager(int max_scans, size_t max_points_per_scan);
 
     // Throws std::length_error if the scan has more than max_points_per_scan points.
     void addScan(const std::vector<Point3D>& scan_in_world);
