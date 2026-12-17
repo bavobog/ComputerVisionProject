@@ -64,6 +64,8 @@ void computeLocalPlanarity(const PointCloud& point_cloud, std::vector<GroundDete
 void voxelDecomposition(const PointCloud& point_cloud, VoxelGrid& voxels, float voxel_size);
 size_t findVoxel(const VoxelGrid& voxels, const VoxelCoordinates& voxel);
 void fitPlane(const PointCloud& point_cloud, const size_t* idx_points, size_t num_points, Eigen::Vector3f& plane_normal, float& d);
+// fitPlane for a caller that keeps point_sum, the points added in idx_points order, as it adds points
+void fitPlaneWithSum(const PointCloud& point_cloud, const size_t* idx_points, size_t num_points, const Eigen::Vector3f& point_sum, Eigen::Vector3f& plane_normal, float& d);
 // The points that pass the seed tests within max_radius, highest planarity score first, then lowest index
 void seedCandidates(const PointCloud& point_cloud, const std::vector<GroundDetectionData>& data, float max_radius, std::vector<size_t>& candidates);
 // The first of candidates from next on that is neither ground nor attempted, or data.size() if none.

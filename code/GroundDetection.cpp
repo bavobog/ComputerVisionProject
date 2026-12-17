@@ -165,16 +165,26 @@ void fitPlane(const PointCloud& point_cloud, const size_t* idx_points, size_t nu
         return;
     }
 
-    Eigen::Vector3f barycenter = Eigen::Vector3f::Zero();
+    Eigen::Vector3f point_sum = Eigen::Vector3f::Zero();
 
     for (size_t k = 0; k < num_points; k++) {
         size_t idx = idx_points[k];
 
         Eigen::Vector3f p(point_cloud.points[idx].x, point_cloud.points[idx].y, point_cloud.points[idx].z);
 
-        barycenter += p;
+        point_sum += p;
     }
 
+    fitPlaneWithSum(point_cloud, idx_points, num_points, point_sum, plane_normal, d);
+}
+
+void fitPlaneWithSum(const PointCloud& point_cloud, const size_t* idx_points, size_t num_points, const Eigen::Vector3f& point_sum, Eigen::Vector3f& plane_normal, float& d) {
+
+    if (num_points < 3) {
+        return;
+    }
+
+    Eigen::Vector3f barycenter = point_sum;
     barycenter /= num_points;
 
     Eigen::Matrix3f covariance = Eigen::Matrix3f::Zero();
@@ -281,6 +291,7 @@ size_t growGroundRegion(const PointCloud& point_cloud, std::vector<GroundDetecti
     VoxelGrid& voxels = buffers.voxels;
     std::vector<size_t>& ground_points = buffers.ground_points;
     ground_points.clear();
+    Eigen::Vector3f ground_sum = Eigen::Vector3f::Zero(); // of ground_points, added in their order
 
     // Classify points in the initial voxel
     size_t first_entry = findVoxel(voxels, seed_voxel);
@@ -298,6 +309,7 @@ size_t growGroundRegion(const PointCloud& point_cloud, std::vector<GroundDetecti
 
         if (distance < gamma && normal_dot > min_normal_dot) {
             ground_points.push_back(idx);
+            ground_sum += p;
         }
     }
 
@@ -306,7 +318,7 @@ size_t growGroundRegion(const PointCloud& point_cloud, std::vector<GroundDetecti
     }
 
     // Refit initial plane
-    fitPlane(point_cloud, ground_points.data(), ground_points.size(), plane_normal, d);
+    fitPlaneWithSum(point_cloud, ground_points.data(), ground_points.size(), ground_sum, plane_normal, d);
 
     std::vector<VoxelCoordinates>& voxel_queue = buffers.voxel_queue; // Voxels whose neighbours still need to be explored
     voxel_queue.clear();
@@ -364,6 +376,7 @@ size_t growGroundRegion(const PointCloud& point_cloud, std::vector<GroundDetecti
                         if (distance < gamma && normal_dot > min_normal_dot) {
 
                             ground_points.push_back(idx);
+                            ground_sum += p;
                             accepted_points++;
                         }
                     }
@@ -372,7 +385,7 @@ size_t growGroundRegion(const PointCloud& point_cloud, std::vector<GroundDetecti
 
                         voxel_queue.push_back(neighbour);
 
-                        fitPlane(point_cloud, ground_points.data(), ground_points.size(), plane_normal, d);
+                        fitPlaneWithSum(point_cloud, ground_points.data(), ground_points.size(), ground_sum, plane_normal, d);
                     }
                 }
             }
