@@ -1,10 +1,10 @@
-#include "code/FeatureExtractor.h"
-#include "code/ImlsMatcher.h"
-#include "code/MapManager.h"
-#include "code/PointCloud.h"
-#include "code/PointCloudAdaptor.h"
-#include "code/SmallObjectRemoval.h"
-#include "code/Transforms.h"
+#include "FeatureExtractor.h"
+#include "ImlsMatcher.h"
+#include "MapManager.h"
+#include "PointCloud.h"
+#include "PointCloudAdaptor.h"
+#include "SmallObjectRemoval.h"
+#include "Transforms.h"
 
 #include <chrono>
 #include <cmath>
@@ -25,7 +25,7 @@ const size_t kMaxScanPoints = 130000; // MapManager::addScan throws for a scan w
 const int kSamplesPerList = 100;
 const double kOutlierRadius = 0.20;
 const double kFirstStepRadius = 1.0; // about one city-speed step between two 10 Hz scans
-const float kClusterRadius = 0.5f; // m, small-object clustering, as in the paper (section II)
+const float kClusterRadius = 0.5f; // m, small-object clustering, as in the paper (section III)
 const double kVerticalAngleCorrection = 0.22 * M_PI / 180.0; // rad, the paper's KITTI calibration (section VI-B)
 
 // KITTI's scans have every beam too low.
@@ -143,7 +143,6 @@ int main(int argc, char** argv) {
     KDTree tree(3, adaptor, kPerScanTreeParams);
     tree.vAcc_.reserve(kMaxScanPoints);
     SmallObjectRemovalBuffers smallObjectBuffers;
-    std::string path;
     std::vector<Point3D> scan;
     std::vector<ScanTimes> times(frames); // never resized, so each map insert can write its own row
     std::ofstream posesFile = openOutput(args[2]);
@@ -161,8 +160,7 @@ int main(int argc, char** argv) {
         Clock::time_point t = start;
         char name[32];
         std::snprintf(name, sizeof name, "/velodyne/%06d.bin", frame);
-        path.assign(sequenceDir).append(name);
-        kittiLoader(path, cloud);
+        kittiLoader(sequenceDir + name, cloud);
         correctVerticalAngle(cloud);
         time.load = lap(t);
         tree.buildIndex();
@@ -175,8 +173,8 @@ int main(int argc, char** argv) {
         Eigen::Isometry3d pose = Eigen::Isometry3d::Identity();
         if (mapUpdate.valid()) mapUpdate.get();
         time.mapWait = lap(t);
-        if (frame > 0 && timesFile.is_open()) writeTimes(timesFile, frame - 1, times[frame - 1]); // its insert is done
         if (frame > 0) {
+            if (timesFile.is_open()) writeTimes(timesFile, frame - 1, times[frame - 1]); // its insert is done
             Eigen::Isometry3d guess =
                 frame > 1 ? predictNextPose(poses[frame - 2], poses[frame - 1]) : poses[frame - 1];
             t = Clock::now(); // the prediction counts as other

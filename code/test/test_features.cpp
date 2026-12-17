@@ -57,7 +57,5 @@ int main() {
               << scan.size() << " points." << std::endl;
     CHECK(!sampled_points.empty() && sampled_points.size() <= 900);
 
-    if (g_failures == 0) return 0;
-    std::cerr << g_failures << " check(s) failed.\n";
-    return 1;
+    return report();
 }

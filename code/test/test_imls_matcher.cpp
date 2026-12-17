@@ -49,6 +49,18 @@ void addCorrespondencePlane(
     }
 }
 
+// Five point-to-plane steps from identity towards the inverse of `motion`, where each source is
+// its target moved by the current estimate and `motion`.
+Eigen::Isometry3d solveFiveSteps(const std::vector<Correspondence>& planes, const Eigen::Isometry3d& motion) {
+    Eigen::Isometry3d estimate = Eigen::Isometry3d::Identity();
+    for (int it = 0; it < 5; ++it) {
+        std::vector<Correspondence> c = planes;
+        for (Correspondence& k : c) k.source = estimate * motion * k.target;
+        estimate = ImlsMatcher::solvePointToPlaneStep(c) * estimate;
+    }
+    return estimate;
+}
+
 void testImlsProjection() {
     std::cout << "[1] Testing IMLS surface projection..." << std::endl;
 
@@ -73,7 +85,7 @@ void testImlsProjection() {
     auto proj = matcher.projectPoint(flat_map, Eigen::Vector3d(0.31, 0.22, 0.04));
     CHECK(proj.has_value());
     if (proj) {
-        CHECK((proj->point - Eigen::Vector3d(0.31, 0.22, 0.0)).norm() < 1e-6);
+        CHECK((proj->target - Eigen::Vector3d(0.31, 0.22, 0.0)).norm() < 1e-6);
         CHECK(std::abs(proj->normal.dot(Eigen::Vector3d(0.0, 0.0, 1.0)) - 1.0) < 1e-9);
     }
     CHECK(!matcher.projectPoint(flat_map, Eigen::Vector3d(0.0, 0.0, 1.0)).has_value());
@@ -99,7 +111,7 @@ void testImlsProjection() {
         Eigen::Vector3d u = Eigen::Vector3d(std::cos(i), std::sin(i), 0.3 * std::sin(3 * i)).normalized();
         auto s = sphere_matcher.projectPoint(sphere_map, (5.0 + 0.1 * std::sin(7 * i)) * u);
         CHECK(s.has_value());
-        if (s) worst_err = std::max(worst_err, std::abs(s->point.norm() - 5.0));
+        if (s) worst_err = std::max(worst_err, std::abs(s->target.norm() - 5.0));
     }
     CHECK(worst_err < 0.01);
 }
@@ -118,13 +130,7 @@ void testPointToPlaneStep() {
     motion.linear() = Eigen::AngleAxisd(0.03, Eigen::Vector3d(1, 2, 3).normalized()).toRotationMatrix();
     motion.translation() << 0.05, -0.04, 0.02;
 
-    Eigen::Isometry3d estimate = Eigen::Isometry3d::Identity();
-    for (int it = 0; it < 5; ++it) {
-        std::vector<Correspondence> c = room;
-        for (Correspondence& k : c) k.source = estimate * motion * k.target;
-        estimate = ImlsMatcher::solvePointToPlaneStep(c) * estimate;
-    }
-    Eigen::Isometry3d err = estimate * motion;
+    Eigen::Isometry3d err = solveFiveSteps(room, motion) * motion;
     CHECK(Eigen::AngleAxisd(err.linear()).angle() < 1e-9);
     CHECK(err.translation().norm() < 1e-9);
 
@@ -142,13 +148,7 @@ void testPointToPlaneStep() {
     far_motion.translation() =
         shift + Eigen::Vector3d(0.05, -0.04, 0.02) - far_motion.linear() * shift;
 
-    Eigen::Isometry3d far_est = Eigen::Isometry3d::Identity();
-    for (int it = 0; it < 5; ++it) {
-        std::vector<Correspondence> c = far_room;
-        for (Correspondence& k : c) k.source = far_est * far_motion * k.target;
-        far_est = ImlsMatcher::solvePointToPlaneStep(c) * far_est;
-    }
-    Eigen::Isometry3d far_err = far_est * far_motion;
+    Eigen::Isometry3d far_err = solveFiveSteps(far_room, far_motion) * far_motion;
     Eigen::Vector3d point_err = (far_err * shift) - shift;
     CHECK(Eigen::AngleAxisd(far_err.linear()).angle() < 1e-9);
     CHECK(point_err.norm() < 1e-9);
@@ -171,13 +171,7 @@ void testPointToPlaneStep() {
     corridor_offset.translation() =
         corr_centroid + Eigen::Vector3d(0.06, 0.0, -0.05) - corridor_offset.linear() * corr_centroid;
 
-    Eigen::Isometry3d corr_est = Eigen::Isometry3d::Identity();
-    for (int it = 0; it < 5; ++it) {
-        std::vector<Correspondence> c = corridor;
-        for (Correspondence& k : c) k.source = corr_est * corridor_offset * k.target;
-        corr_est = ImlsMatcher::solvePointToPlaneStep(c) * corr_est;
-    }
-    Eigen::Isometry3d corr_err = corr_est * corridor_offset;
+    Eigen::Isometry3d corr_err = solveFiveSteps(corridor, corridor_offset) * corridor_offset;
     Eigen::Vector3d centroid_residual = (corr_err * corr_centroid) - corr_centroid;
     CHECK(std::isfinite(centroid_residual.y()));
     CHECK(Eigen::AngleAxisd(corr_err.linear()).angle() < 1e-9);
@@ -298,7 +292,5 @@ int main() {
     testIcpRegistration();
     testEndToEnd();
 
-    if (g_failures == 0) return 0;
-    std::cerr << g_failures << " check(s) failed.\n";
-    return 1;
+    return report();
 }

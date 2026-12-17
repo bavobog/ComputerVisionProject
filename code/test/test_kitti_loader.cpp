@@ -1,6 +1,6 @@
 // Characterization test: pins the current behaviour of Task A's kittiLoader.
-#include "code/PointCloud.h"
-#include "code/test/check.h"
+#include "PointCloud.h"
+#include "check.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -96,7 +96,5 @@ int main() {
     testMissingFileThrows(dir);
 
     fs::remove_all(dir);
-    if (g_failures == 0) return 0;
-    std::cerr << g_failures << " check(s) failed.\n";
-    return 1;
+    return report();
 }
