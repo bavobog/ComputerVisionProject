@@ -1,6 +1,6 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
-data_dir := env("IMLS_DATA", env("XDG_CACHE_HOME", env("HOME") / ".cache") / "imls-slam")
+data_dir := env("IMLS_DATA", "data")
 
 default:
     @just --list
@@ -12,7 +12,7 @@ build type="Debug":
 test type="Debug": (build type)
     ctest --test-dir build/{{type}} --output-on-failure
 
-# Fetch KITTI odometry frames into the cache, e.g. `just data 0 0:120`. Reruns skip what is present.
+# Fetch KITTI odometry frames, calib and ground truth into data/, e.g. `just data 0 0:120`. Reruns skip what is present.
 data seq="0" frames=":":
     python3 tools/fetch_kitti.py --root "{{data_dir}}/kitti" --seq {{seq}} --frames {{frames}}
 
