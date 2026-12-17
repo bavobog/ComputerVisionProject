@@ -7,17 +7,16 @@
 
 FeatureExtractor::FeatureExtractor(size_t s_samples_per_list, double r_outlier_max, size_t max_scan_points)
     : s_samples_(s_samples_per_list), r_max_(r_outlier_max),
-      scan_adaptor_(std::make_unique<ScanPointCloudAdaptor>()),
-      scan_tree_(std::make_unique<ScanKDTree>(3, *scan_adaptor_, kPerScanTreeParams)) {
-    scan_tree_->vAcc_.reserve(max_scan_points);
+      scan_tree_(3, scan_adaptor_, kPerScanTreeParams) {
+    scan_tree_.vAcc_.reserve(max_scan_points);
 }
 
 void FeatureExtractor::computeNormalsAndPlanarity(std::vector<Point3D>& scan_points, int k_neighbors) {
     const size_t num_points = scan_points.size();
     if (num_points < static_cast<size_t>(k_neighbors)) return;
 
-    scan_adaptor_->pts = &scan_points;
-    scan_tree_->buildIndex();
+    scan_adaptor_.pts = &scan_points;
+    scan_tree_.buildIndex();
 
     #pragma omp parallel
     {
@@ -26,7 +25,7 @@ void FeatureExtractor::computeNormalsAndPlanarity(std::vector<Point3D>& scan_poi
 
         #pragma omp for nowait
         for (int i = 0; i < static_cast<int>(num_points); ++i) {
-            scan_tree_->knnSearch(scan_points[i].position.data(), k_neighbors,
+            scan_tree_.knnSearch(scan_points[i].position.data(), k_neighbors,
                                   neighbor_indices.data(), out_dists_sq.data());
 
             Eigen::Vector3d centroid = Eigen::Vector3d::Zero();
@@ -89,8 +88,6 @@ std::vector<Point3D> FeatureExtractor::selectObservabilitySamples(
     const Eigen::Isometry3d& predicted_pose) const
 {
     const size_t num_points = scan_points.size();
-    if (num_points == 0) return {};
-
     std::vector<std::array<double, 9>> all_scores(num_points);
     #pragma omp parallel for
     for (int i = 0; i < static_cast<int>(num_points); ++i) {

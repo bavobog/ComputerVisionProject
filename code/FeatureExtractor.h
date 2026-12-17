@@ -5,7 +5,6 @@
 
 #include <Eigen/Dense>
 #include <array>
-#include <memory>
 #include <vector>
 
 class MapManager;
@@ -52,8 +51,8 @@ private:
     double r_max_;
 
     // Normals KD-Tree, rebuilt in place for every scan so its buffers are reused
-    std::unique_ptr<ScanPointCloudAdaptor> scan_adaptor_;
-    std::unique_ptr<ScanKDTree> scan_tree_;
+    ScanPointCloudAdaptor scan_adaptor_;
+    ScanKDTree scan_tree_;
 
     // Evaluates 9 observability scores for a point in the vehicle frame
     static std::array<double, 9> computeObservabilityScores(const Point3D& pt);
