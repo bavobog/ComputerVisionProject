@@ -28,7 +28,7 @@ const double kFirstStepRadius = 1.0; // about one city-speed step between two 10
 const float kClusterRadius = 0.5f; // m, small-object clustering, as in the paper (section II)
 const double kVerticalAngleCorrection = 0.22 * M_PI / 180.0; // rad, the paper's KITTI calibration (section VI-B)
 
-// KITTI's scans have every beam too low, which pitches the estimate nose down as the car drives.
+// KITTI's scans have every beam too low.
 // Raises each point by kVerticalAngleCorrection as seen from the sensor.
 void correctVerticalAngle(PointCloud& cloud) {
     const float c = std::cos(kVerticalAngleCorrection), s = std::sin(kVerticalAngleCorrection);

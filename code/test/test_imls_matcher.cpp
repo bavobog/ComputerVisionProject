@@ -226,8 +226,8 @@ void testIcpRegistration() {
     CHECK(pose_err.translation().norm() < 2e-3);
 }
 
-// Generate an L-shaped 3D room visible from `sensor_pose` (ground + 3 non-parallel walls so all 6 DoF
-// are observable), returned in the sensor's local frame without precomputed normals.
+// A box room (floor, two side walls and an end wall, so all 6 DoF are observable) as seen from
+// `sensor_pose`, in the sensor's frame and without normals.
 std::vector<Point3D> generateRoomScanInSensorFrame(const Eigen::Isometry3d& sensor_pose) {
     std::vector<Point3D> world_pts;
     addPlanePoints(world_pts, {-4, -2, 0}, {8, 0, 0}, {0, 12, 0}, 40, 60, false); // Floor Z = 0
@@ -258,10 +258,8 @@ void testEndToEnd() {
         gt.translation() << 0.02 * f, 0.12 * f, 0.005 * f;
         gt_poses.push_back(gt);
 
-        // Raw sensor-frame scan (no normals yet).
         std::vector<Point3D> scan = generateRoomScanInSensorFrame(gt);
 
-        // PCA normals (unoriented) & planarity a2D.
         extractor.computeNormalsAndPlanarity(scan, 10);
 
         Eigen::Isometry3d pose = Eigen::Isometry3d::Identity();

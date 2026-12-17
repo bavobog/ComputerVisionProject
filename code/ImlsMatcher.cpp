@@ -8,7 +8,6 @@ namespace {
 
 constexpr double kEigenRelTol = 1e-9;
 
-// Degrees of freedom of a rigid motion: 3 rotations, then 3 translations
 constexpr int kDof = 6;
 using Vector6d = Eigen::Matrix<double, kDof, 1>;
 using Matrix6d = Eigen::Matrix<double, kDof, kDof>;
@@ -21,8 +20,6 @@ std::optional<SurfaceProjection> ImlsMatcher::projectPoint(
     const MapManager& map,
     const Eigen::Vector3d& query) const
 {
-    // One pass over the neighbors, in offsets d = p - x from the query, gathers the kernel weights
-    // and the moments of the PCA, so neighbors are neither copied nor stored.
     const double inv_h2 = 1.0 / (config_.h * config_.h);
     size_t count = 0;
     Eigen::Vector3d sum = Eigen::Vector3d::Zero();

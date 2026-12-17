@@ -12,8 +12,8 @@
 struct ImlsConfig {
     double h = 0.06;                    // IMLS Gaussian kernel bandwidth (m)
     double r = 0.20;                    // IMLS neighbor search radius (m)
-    int max_iterations = 20;            // Maximum ICP iterations
-    size_t min_correspondences = 6;     // Minimum correspondences required for a 6-DoF step
+    int max_iterations = 20;
+    size_t min_correspondences = 6;
 };
 
 struct SurfaceProjection {

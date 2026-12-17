@@ -72,7 +72,7 @@ void testOversizedScanThrows() {
     CHECK(map.isEmpty());
 }
 
-// Positions of the points in `scans` within r of q (d < r, or d <= r when `inclusive`), sorted.
+// Positions of the points in `scans` within r of q (d < r, or d <= r when `inclusive`).
 std::vector<Eigen::Vector3d> bruteForce(const std::deque<std::vector<Point3D>>& scans,
                                         const Eigen::Vector3d& q, double r, bool inclusive) {
     std::vector<Eigen::Vector3d> found;

@@ -15,7 +15,7 @@
 class MapManager {
 public:
     // Allocates the whole window up front: max_scans * max_points_per_scan points.
-    // Throws std::invalid_argument if max_scans is below 1 or the window exceeds 2^32 points.
+    // Throws std::invalid_argument if max_scans is below 1 or the window holds 2^32 or more points.
     explicit MapManager(int max_scans, size_t max_points_per_scan);
 
     // Throws std::length_error if the scan has more than max_points_per_scan points.
@@ -62,7 +62,7 @@ private:
     }
 
     // Calls f(squared distance, point) on every point of the cells that overlap the cube of
-    // half-side r around q, until f returns false. The squared distance is nanoflann's L2.
+    // half-side r around q, until f returns false.
     template <class F>
     void forEachCandidate(const Eigen::Vector3d& q, double r, F&& f) const;
 

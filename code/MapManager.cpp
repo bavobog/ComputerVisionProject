@@ -53,7 +53,6 @@ void MapManager::addScan(const std::vector<Point3D>& scan_in_world) {
         scan_sizes_.pop_front();
     }
 
-    // Copy the new scan in after the newest point, wrapping at the end of the buffer
     size_t head = tail_ + count_;
     if (head >= capacity) head -= capacity;
     for (const Point3D& p : scan_in_world) {
