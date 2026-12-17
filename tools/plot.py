@@ -174,7 +174,7 @@ def plot_errors(args):
 
 
 FOV = np.radians(50)  # horizontal field of view of the 3D views
-EDL_RADIUS = 4  # pixels (of the image drawn at twice the size) between a pixel and the neighbours it is shaded against
+EDL_RADIUS = 2  # pixels between a pixel and the neighbours it is shaded against
 EDL_STRENGTH = 300.0  # how dark a pixel gets per unit of log depth it lies behind its neighbours
 MAX_SPLAT = 24  # pixels across the largest point footprint
 
@@ -291,9 +291,7 @@ def plot_cloud(args):
         colours = plt.get_cmap("viridis")(np.clip((points[:, 2] - zlo) / (zhi - zlo), 0, 1))[:, :3]
     else:
         colours = plt.get_cmap("turbo")((labels - lo) / max(hi - 1 - lo, 1))[:, :3]
-    # drawn at twice the size and averaged down, which smooths the square point footprints
-    image = render(points, colours, camera, args.voxel, 2 * args.width, 2 * args.height)
-    image = image.reshape(args.height, 2, args.width, 2, 3).mean(axis=(1, 3))
+    image = render(points, colours, camera, args.voxel, args.width, args.height)
 
     fig = plt.figure(figsize=(args.width / 150, args.height / 150))
     ax = fig.add_axes([0, 0, 1, 1])
@@ -425,7 +423,8 @@ def main():
     cloud.add_argument("--frame", type=int, help="look at the sensor at this frame (default: the whole run)")
     cloud.add_argument("--window", type=int, help="use only scans within this many frames of --frame (default: all)")
     cloud.add_argument("--every", type=int, default=5, help="use every Nth scan (default 5)")
-    cloud.add_argument("--voxel", type=float, default=0.2, help="voxel size of the map [m] (default 0.2)")
+    cloud.add_argument("--voxel", type=float, default=0.1,
+                       help="voxel size of the map [m]; smaller is sharper but slower (default 0.1)")
     cloud.add_argument("--max-range", type=float, default=50.0,
                        help="drop points further from the sensor [m] (default 50)")
     cloud.add_argument("--min-range", type=float, default=4.5,
