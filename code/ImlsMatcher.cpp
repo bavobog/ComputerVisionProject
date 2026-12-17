@@ -171,9 +171,6 @@ MatchResult ImlsMatcher::match(
     std::vector<Correspondence> correspondences;
     correspondences.reserve(samples.size());
 
-    const bool early_stop_enabled =
-        config_.rotation_epsilon > 0.0 || config_.translation_epsilon > 0.0;
-
     for (int it = 0; it < config_.max_iterations; ++it) {
         #pragma omp parallel
         {
@@ -207,22 +204,9 @@ MatchResult ImlsMatcher::match(
             break;
         }
 
-        Eigen::Isometry3d step = solvePointToPlaneStep(correspondences);
-        Eigen::Isometry3d next_pose = step * result.pose;
-        next_pose.linear() = Eigen::Quaterniond(next_pose.linear()).normalized().toRotationMatrix();
-
-        double rot_delta = Eigen::AngleAxisd(step.linear()).angle();
-        double trans_delta = (next_pose.translation() - result.pose.translation()).norm();
-
-        result.pose = next_pose;
+        result.pose = solvePointToPlaneStep(correspondences) * result.pose;
+        result.pose.linear() = Eigen::Quaterniond(result.pose.linear()).normalized().toRotationMatrix();
         result.iterations = it + 1;
-
-        if (early_stop_enabled &&
-            rot_delta < config_.rotation_epsilon &&
-            trans_delta < config_.translation_epsilon) {
-            result.converged = true;
-            break;
-        }
     }
 
     return result;

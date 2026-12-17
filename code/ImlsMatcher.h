@@ -14,8 +14,6 @@ struct ImlsConfig {
     double h = 0.06;                    // IMLS Gaussian kernel bandwidth (m)
     double r = 0.20;                    // IMLS neighbor search radius (m)
     int max_iterations = 20;            // Maximum ICP iterations
-    double rotation_epsilon = 1e-5;     // Early-stop rotation threshold (rad); 0 disables early stop
-    double translation_epsilon = 1e-4;  // Early-stop translation threshold (m); 0 disables early stop
     size_t min_correspondences = 6;     // Minimum correspondences required for a 6-DoF step
 };
 
@@ -36,7 +34,6 @@ struct MatchResult {
     int iterations = 0;
     size_t correspondences = 0;
     double rms_distance = 0.0;
-    bool converged = false;
 };
 
 class ImlsMatcher {
