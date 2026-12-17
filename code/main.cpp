@@ -5,6 +5,7 @@
 #include "code/PointCloudAdaptor.h"
 #include "code/SmallObjectRemoval.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -23,6 +24,21 @@ const int kSamplesPerList = 100;
 const double kOutlierRadius = 0.20;
 const double kFirstStepRadius = 1.0; // about one city-speed step between two 10 Hz scans
 const float kClusterRadius = 0.5f; // m, small-object clustering, as in the paper (section II); 0.75 was our earlier value
+const double kVerticalAngleCorrection = 0.22 * M_PI / 180.0; // rad, the paper's KITTI calibration (section VI-B)
+
+// KITTI's scans have every beam too low, which pitches the estimate nose down as the car drives.
+// Raises each point by kVerticalAngleCorrection as seen from the sensor.
+void correctVerticalAngle(PointCloud& cloud) {
+    const float c = std::cos(kVerticalAngleCorrection), s = std::sin(kVerticalAngleCorrection);
+    for (tPoint& p : cloud.points) {
+        const float r = std::hypot(p.x, p.y);
+        if (r == 0) continue;
+        const float k = (r * c - p.z * s) / r;
+        p.z = r * s + p.z * c;
+        p.x *= k;
+        p.y *= k;
+    }
+}
 
 void toPoints(const PointCloud& cloud, std::vector<Point3D>& points) {
     points.clear();
@@ -81,6 +97,7 @@ int main(int argc, char** argv) {
         std::snprintf(name, sizeof name, "/velodyne/%06d.bin", frame);
         path.assign(sequenceDir).append(name);
         kittiLoader(path, cloud);
+        correctVerticalAngle(cloud);
         tree.buildIndex();
         removeSmallObjects(cloud, tree, clusterRadius, smallObjectBuffers);
         toPoints(cloud, scan);
