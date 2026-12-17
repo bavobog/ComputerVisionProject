@@ -20,39 +20,12 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+from kitti import align, load_run
 
 KITTI_LENGTHS = [100, 200, 300, 400, 500, 600, 700, 800]
 SHORT_RUN_LENGTHS = [10, 20, 30, 40, 50, 60, 70, 80, 90]
 STEP_FRAMES = 10
 CSV_FIELDS = ["sequence", "frames", "segments_m", "t_err_pct", "r_err_deg_per_m"]
-
-
-def load_poses(path):
-    rows = np.loadtxt(path, ndmin=2).reshape(-1, 3, 4)
-    poses = np.tile(np.eye(4), (len(rows), 1, 1))
-    poses[:, :3, :] = rows
-    return poses
-
-
-def load_velo_to_cam(calib_path):
-    with open(calib_path) as f:
-        for line in f:
-            key, _, values = line.partition(":")
-            if key == "Tr":
-                tr = np.eye(4)
-                tr[:3, :] = np.array(values.split(), dtype=float).reshape(3, 4)
-                return tr
-    raise SystemExit(f"{calib_path}: no Tr line")
-
-
-def align(gt, est):
-    """est moved by the rotation and translation that best fit its positions to gt's (Kabsch)."""
-    p, q = est[:, :3, 3] - est[:, :3, 3].mean(0), gt[:, :3, 3] - gt[:, :3, 3].mean(0)
-    u, _, vt = np.linalg.svd(q.T @ p)
-    fit = np.eye(4)
-    fit[:3, :3] = u @ np.diag([1, 1, np.linalg.det(u @ vt)]) @ vt
-    fit[:3, 3] = gt[:, :3, 3].mean(0) - fit[:3, :3] @ est[:, :3, 3].mean(0)
-    return fit @ est
 
 
 def segment_errors(gt, est, lengths):
@@ -120,12 +93,7 @@ def main():
     args = ap.parse_args()
 
     seq = os.path.basename(os.path.normpath(args.sequence_dir))
-    tr = load_velo_to_cam(os.path.join(args.sequence_dir, "calib.txt"))
-    est = tr @ load_poses(args.estimate) @ np.linalg.inv(tr)
-    gt = load_poses(os.path.join(args.sequence_dir, "poses.txt"))
-    if len(est) > len(gt):
-        raise SystemExit(f"{args.estimate}: {len(est)} poses but sequence {seq} has {len(gt)}")
-    gt = gt[: len(est)]
+    gt, est = load_run(args.sequence_dir, args.estimate)
 
     t_err, r_err, lengths = kitti_metric(gt, est)
     segments = f"{lengths[0]}-{lengths[-1]}" if len(lengths) > 1 else str(lengths[0])
