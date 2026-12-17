@@ -20,7 +20,7 @@ MapManager::MapManager(int max_scans, size_t max_points_per_scan)
       adaptor_(std::make_unique<MapPointCloudAdaptor>()),
       kd_tree_(std::make_unique<MapKDTree>(
           3, *adaptor_,
-          nanoflann::KDTreeSingleIndexAdaptorParams(10, nanoflann::KDTreeSingleIndexAdaptorFlags::SkipInitialBuildIndex)))
+          nanoflann::KDTreeSingleIndexAdaptorParams(10, nanoflann::KDTreeSingleIndexAdaptorFlags::SkipInitialBuildIndex, 0))) // 0: build on every core
 {
     adaptor_->ring = map_points_.data();
     adaptor_->capacity = map_points_.size();
