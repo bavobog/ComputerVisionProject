@@ -1,5 +1,6 @@
 #include "FeatureExtractor.h"
 #include "MapManager.h"
+#include "Transforms.h"
 #include "check.h"
 
 #include <iostream>
@@ -45,8 +46,8 @@ std::vector<Point3D> generateCorridorScan(double y_offset) {
 
 int main() {
     std::cout << "Sampling a corridor scan against the same corridor 0.5 m behind it..." << std::endl;
-    MapManager map_manager(100 /* max scans in window */, 1000 /* max points per scan */);
-    map_manager.addScan(generateCorridorScan(0.0));
+    MapManager map_manager(100 /* max scans in window */);
+    map_manager.addScan(transformScan(generateCorridorScan(0.0), Eigen::Isometry3d::Identity()));
 
     std::vector<Point3D> scan = generateCorridorScan(0.5);
     computeNormalsAndPlanarity(scan, 10);

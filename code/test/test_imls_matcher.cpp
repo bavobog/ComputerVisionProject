@@ -12,24 +12,18 @@
 namespace {
 
 void addPlanePoints(
-    std::vector<Point3D>& pts,
+    std::vector<Eigen::Vector3d>& pts,
     const Eigen::Vector3d& origin,
     const Eigen::Vector3d& u,
     const Eigen::Vector3d& v,
     int steps_u,
-    int steps_v,
-    bool set_normals = true)
+    int steps_v)
 {
-    Eigen::Vector3d n = u.cross(v).normalized();
     for (int i = 0; i <= steps_u; ++i) {
         for (int j = 0; j <= steps_v; ++j) {
-            Point3D pt;
-            pt.position = origin
+            pts.push_back(origin
                 + u * (static_cast<double>(i) / steps_u)
-                + v * (static_cast<double>(j) / steps_v);
-            pt.normal = set_normals ? n : Eigen::Vector3d::Zero();
-            pt.a2d = 1.0;
-            pts.push_back(pt);
+                + v * (static_cast<double>(j) / steps_v));
         }
     }
 }
@@ -65,21 +59,16 @@ void testImlsProjection() {
     std::cout << "[1] Testing IMLS surface projection..." << std::endl;
 
     // 1a. Empty map returns nullopt.
-    MapManager empty_map(10, 1);
+    MapManager empty_map(10);
     ImlsMatcher matcher(ImlsConfig{0.06, 0.20, 20, 6});
     CHECK(!matcher.projectPoint(empty_map, Eigen::Vector3d::Zero()).has_value());
 
     // 1b. Flat plane projection & out-of-radius rejection.
-    std::vector<Point3D> plane;
+    std::vector<Eigen::Vector3d> plane;
     for (int i = -20; i <= 20; ++i) {
-        for (int j = -20; j <= 20; ++j) {
-            Point3D pt;
-            pt.position = Eigen::Vector3d(i * 0.05, j * 0.05, 0.0);
-            pt.normal = Eigen::Vector3d(0.0, 0.0, 1.0);
-            plane.push_back(pt);
-        }
+        for (int j = -20; j <= 20; ++j) plane.emplace_back(i * 0.05, j * 0.05, 0.0);
     }
-    MapManager flat_map(10, plane.size());
+    MapManager flat_map(10);
     flat_map.addScan(plane);
 
     auto proj = matcher.projectPoint(flat_map, Eigen::Vector3d(0.31, 0.22, 0.04));
@@ -91,7 +80,7 @@ void testImlsProjection() {
     CHECK(!matcher.projectPoint(flat_map, Eigen::Vector3d(0.0, 0.0, 1.0)).has_value());
 
     // 1c. Curved surface: Fibonacci sphere of radius 5 m.
-    std::vector<Point3D> sphere;
+    std::vector<Eigen::Vector3d> sphere;
     constexpr int kN = 40000;
     constexpr double kPi = 3.14159265358979323846;
     sphere.reserve(kN);
@@ -99,10 +88,9 @@ void testImlsProjection() {
         double z = 1.0 - 2.0 * (i + 0.5) / kN;
         double rad = std::sqrt(1.0 - z * z);
         double phi = i * kPi * (3.0 - std::sqrt(5.0));
-        Eigen::Vector3d u(rad * std::cos(phi), rad * std::sin(phi), z);
-        sphere.push_back(Point3D{5.0 * u, -u, 1.0});
+        sphere.push_back(5.0 * Eigen::Vector3d(rad * std::cos(phi), rad * std::sin(phi), z));
     }
-    MapManager sphere_map(10, sphere.size());
+    MapManager sphere_map(10);
     sphere_map.addScan(sphere);
     ImlsMatcher sphere_matcher(ImlsConfig{0.10, 0.30, 20, 6});
 
@@ -188,12 +176,12 @@ void testPointToPlaneStep() {
 void testIcpRegistration() {
     std::cout << "[3] Testing IMLS ICP scan-to-model registration..." << std::endl;
 
-    std::vector<Point3D> room;
+    std::vector<Eigen::Vector3d> room;
     addPlanePoints(room, {0, 0, 0}, {5, 0, 0}, {0, 5, 0}, 80, 80);
     addPlanePoints(room, {5, 0, 0}, {0, 5, 0}, {0, 0, 3}, 80, 50);
     addPlanePoints(room, {0, 5, 0}, {0, 0, 3}, {5, 0, 0}, 50, 80);
 
-    MapManager map(10, room.size());
+    MapManager map(10);
     map.addScan(room);
 
     Eigen::Isometry3d true_pose = Eigen::Isometry3d::Identity();
@@ -203,13 +191,7 @@ void testIcpRegistration() {
     // Sample points in the sensor frame (true_pose^-1 * world).
     std::vector<Point3D> samples;
     Eigen::Isometry3d inv_pose = true_pose.inverse();
-    for (size_t i = 0; i < room.size(); i += 29) {
-        Point3D s;
-        s.position = inv_pose * room[i].position;
-        s.normal = inv_pose.linear() * room[i].normal;
-        s.a2d = 1.0;
-        samples.push_back(s);
-    }
+    for (size_t i = 0; i < room.size(); i += 29) samples.push_back(Point3D{inv_pose * room[i]});
 
     ImlsMatcher matcher(ImlsConfig{0.06, 0.20, 20, 6});
     Eigen::Isometry3d pose_err = matcher.match(map, samples, Eigen::Isometry3d::Identity()).inverse() * true_pose;
@@ -223,19 +205,21 @@ void testIcpRegistration() {
 // A box room (floor, two side walls and an end wall, so all 6 DoF are observable) as seen from
 // `sensor_pose`, in the sensor's frame and without normals.
 std::vector<Point3D> generateRoomScanInSensorFrame(const Eigen::Isometry3d& sensor_pose) {
-    std::vector<Point3D> world_pts;
-    addPlanePoints(world_pts, {-4, -2, 0}, {8, 0, 0}, {0, 12, 0}, 40, 60, false); // Floor Z = 0
-    addPlanePoints(world_pts, {-4, -2, 0}, {0, 12, 0}, {0, 0, 3}, 60, 18, false); // Left wall X = -4
-    addPlanePoints(world_pts, {4, -2, 0}, {0, 12, 0}, {0, 0, 3}, 60, 18, false);  // Right wall X = 4
-    addPlanePoints(world_pts, {-4, 10, 0}, {8, 0, 0}, {0, 0, 3}, 40, 18, false);  // End wall Y = 10
+    std::vector<Eigen::Vector3d> world_pts;
+    addPlanePoints(world_pts, {-4, -2, 0}, {8, 0, 0}, {0, 12, 0}, 40, 60); // Floor Z = 0
+    addPlanePoints(world_pts, {-4, -2, 0}, {0, 12, 0}, {0, 0, 3}, 60, 18); // Left wall X = -4
+    addPlanePoints(world_pts, {4, -2, 0}, {0, 12, 0}, {0, 0, 3}, 60, 18);  // Right wall X = 4
+    addPlanePoints(world_pts, {-4, 10, 0}, {8, 0, 0}, {0, 0, 3}, 40, 18);  // End wall Y = 10
 
-    return transformScan(world_pts, sensor_pose.inverse());
+    std::vector<Point3D> scan;
+    for (const Eigen::Vector3d& p : world_pts) scan.push_back(Point3D{sensor_pose.inverse() * p});
+    return scan;
 }
 
 void testEndToEnd() {
     std::cout << "[4] Testing end-to-end features + MapManager + ImlsMatcher..." << std::endl;
 
-    MapManager map(20 /* max scans */, generateRoomScanInSensorFrame(Eigen::Isometry3d::Identity()).size());
+    MapManager map(20 /* max scans */);
     ImlsMatcher matcher(ImlsConfig{0.08, 0.30, 20, 6});
 
     const int num_frames = 8;

@@ -1,7 +1,5 @@
 #pragma once
 
-#include "Point3D.h"
-
 #include <Eigen/Core>
 #include <cmath>
 #include <cstdint>
@@ -9,31 +7,28 @@
 #include <unordered_map>
 #include <vector>
 
-// The map is the last max_scans scans. Points live in a circular buffer, and a voxel grid over
-// that buffer answers the queries, so adding a scan only touches the cells of the points that
-// enter or leave the window instead of rebuilding a search tree (paper, section VI-C).
+// The map is the point positions of the last max_scans scans, kept in a voxel grid, so adding a
+// scan only touches the cells of the points that enter or leave the window instead of rebuilding
+// a search tree (paper, section VI-C).
 class MapManager {
 public:
-    // Allocates the whole window up front: max_scans * max_points_per_scan points.
-    // Throws std::invalid_argument if max_scans is below 1 or the window holds 2^32 or more points.
-    explicit MapManager(int max_scans, size_t max_points_per_scan);
+    // Throws std::invalid_argument if max_scans is below 1.
+    explicit MapManager(int max_scans);
 
-    // Throws std::length_error if the scan has more than max_points_per_scan points.
-    void addScan(const std::vector<Point3D>& scan_in_world);
+    void addScan(const std::vector<Eigen::Vector3d>& scan_in_world);
     // True if a map point lies within r_max of query_pt (distance <= r_max), or the map is empty.
     bool hasCloseNeighbor(const Eigen::Vector3d& query_pt, double r_max) const;
-    // Calls visit(const Point3D&) on each map point within r of query_pt (distance < r), without
-    // copying or allocating. The order depends only on the map's contents and the query.
+    // Calls visit(const Eigen::Vector3d&) on each map point within r of query_pt (distance < r),
+    // without copying or allocating. The order depends only on the map's contents and the query.
     template <class Visitor>
     void forEachInRadius(const Eigen::Vector3d& query_pt, double r, Visitor&& visit) const;
 
-    size_t totalPoints() const { return count_; }
-    bool isEmpty() const { return count_ == 0; }
+    bool isEmpty() const { return cells_.empty(); }
 
 private:
-    // Ring slots of one cell's points, oldest first. Slots before head have left the window.
+    // One cell's points, oldest first. Points before head have left the window.
     struct Cell {
-        std::vector<uint32_t> slots;
+        std::vector<Eigen::Vector3d> points;
         uint32_t head = 0;
     };
     struct KeyHash {
@@ -67,11 +62,7 @@ private:
     void forEachCandidate(const Eigen::Vector3d& q, double r, F&& f) const;
 
     size_t max_scans_;
-    size_t max_points_per_scan_;
-    std::vector<Point3D> map_points_;   // circular buffer, oldest scan first from tail_
-    std::deque<size_t> scan_sizes_;     // of the window's scans, oldest first
-    size_t tail_ = 0;                   // ring slot of the oldest point
-    size_t count_ = 0;
+    std::deque<std::vector<uint64_t>> scan_cells_; // each window scan's cell key per point, oldest scan first
 
     std::unordered_map<uint64_t, Cell, KeyHash> cells_;
 };
@@ -89,9 +80,9 @@ void MapManager::forEachCandidate(const Eigen::Vector3d& q, double r, F&& f) con
                 const auto it = cells_.find(cellKey(x, y, z));
                 if (it == cells_.end()) continue;
                 const Cell& cell = it->second;
-                for (size_t k = cell.head; k < cell.slots.size(); ++k) {
-                    const Point3D& p = map_points_[cell.slots[k]];
-                    if (!f((q - p.position).squaredNorm(), p)) return;
+                for (size_t k = cell.head; k < cell.points.size(); ++k) {
+                    const Eigen::Vector3d& p = cell.points[k];
+                    if (!f((q - p).squaredNorm(), p)) return;
                 }
             }
         }
@@ -101,7 +92,7 @@ void MapManager::forEachCandidate(const Eigen::Vector3d& q, double r, F&& f) con
 template <class Visitor>
 void MapManager::forEachInRadius(const Eigen::Vector3d& query_pt, double r, Visitor&& visit) const {
     const double radius_sq = r * r;
-    forEachCandidate(query_pt, r, [&](double d2, const Point3D& p) {
+    forEachCandidate(query_pt, r, [&](double d2, const Eigen::Vector3d& p) {
         if (d2 < radius_sq) visit(p);
         return true;
     });

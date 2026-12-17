@@ -1,68 +1,35 @@
 #include "MapManager.h"
 
-#include <limits>
 #include <stdexcept>
 
-namespace {
-
-size_t checkedScanCount(int max_scans) {
+MapManager::MapManager(int max_scans) : max_scans_(static_cast<size_t>(max_scans)) {
     if (max_scans < 1) throw std::invalid_argument("MapManager: max_scans must be at least 1");
-    return static_cast<size_t>(max_scans);
 }
 
-size_t checkedCapacity(size_t max_scans, size_t max_points_per_scan) {
-    if (max_points_per_scan > std::numeric_limits<uint32_t>::max() / max_scans) {
-        throw std::invalid_argument("MapManager: the window must hold at most 2^32 points");
-    }
-    return max_scans * max_points_per_scan;
-}
-
-} // namespace
-
-MapManager::MapManager(int max_scans, size_t max_points_per_scan)
-    : max_scans_(checkedScanCount(max_scans)),
-      max_points_per_scan_(max_points_per_scan),
-      map_points_(checkedCapacity(max_scans_, max_points_per_scan)) {}
-
-void MapManager::addScan(const std::vector<Point3D>& scan_in_world) {
-    if (scan_in_world.size() > max_points_per_scan_) {
-        throw std::length_error("MapManager::addScan: scan exceeds max_points_per_scan");
-    }
-    const size_t capacity = map_points_.size();
-
+void MapManager::addScan(const std::vector<Eigen::Vector3d>& scan_in_world) {
     // Evict the oldest scan once the window is full. Its points are the oldest of their cells.
-    if (scan_sizes_.size() == max_scans_) {
-        const size_t evicted = scan_sizes_.front();
-        for (size_t k = 0; k < evicted; ++k) {
-            size_t slot = tail_ + k;
-            if (slot >= capacity) slot -= capacity;
-            const auto it = cells_.find(cellKeyOf(map_points_[slot].position));
+    if (scan_cells_.size() == max_scans_) {
+        for (const uint64_t key : scan_cells_.front()) {
+            const auto it = cells_.find(key);
             Cell& cell = it->second;
-            if (++cell.head == cell.slots.size()) {
+            if (++cell.head == cell.points.size()) {
                 cells_.erase(it);
-            } else if (cell.head >= 32 && 2 * cell.head >= cell.slots.size()) {
-                // Drop the evicted slots once they are half the cell, so a cell holds at most
+            } else if (cell.head >= 32 && 2 * cell.head >= cell.points.size()) {
+                // Drop the evicted points once they are half the cell, so a cell holds at most
                 // max(31, live) of them
-                cell.slots.erase(cell.slots.begin(), cell.slots.begin() + cell.head);
+                cell.points.erase(cell.points.begin(), cell.points.begin() + cell.head);
                 cell.head = 0;
             }
         }
-        tail_ += evicted;
-        if (tail_ >= capacity) tail_ -= capacity;
-        count_ -= evicted;
-        scan_sizes_.pop_front();
+        scan_cells_.pop_front();
     }
 
-    size_t head = tail_ + count_;
-    if (head >= capacity) head -= capacity;
-    for (const Point3D& p : scan_in_world) {
-        map_points_[head] = p;
-        cells_[cellKeyOf(p.position)].slots.push_back(static_cast<uint32_t>(head));
-        if (++head == capacity) head = 0;
+    std::vector<uint64_t>& keys = scan_cells_.emplace_back();
+    keys.reserve(scan_in_world.size());
+    for (const Eigen::Vector3d& p : scan_in_world) {
+        keys.push_back(cellKeyOf(p));
+        cells_[keys.back()].points.push_back(p);
     }
-
-    scan_sizes_.push_back(scan_in_world.size());
-    count_ += scan_in_world.size();
 }
 
 bool MapManager::hasCloseNeighbor(const Eigen::Vector3d& query_pt, double r_max) const {
@@ -70,7 +37,7 @@ bool MapManager::hasCloseNeighbor(const Eigen::Vector3d& query_pt, double r_max)
 
     const double r_max_sq = r_max * r_max;
     bool found = false;
-    forEachCandidate(query_pt, r_max, [&](double d2, const Point3D&) {
+    forEachCandidate(query_pt, r_max, [&](double d2, const Eigen::Vector3d&) {
         found = d2 <= r_max_sq;
         return !found;
     });

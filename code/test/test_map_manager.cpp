@@ -1,5 +1,5 @@
-// MapManager keeps the last max_scans scans in a circular buffer. These checks drive the window
-// through eviction and wrap-around and look at what the queries see.
+// MapManager keeps the last max_scans scans. These checks drive the window through eviction and
+// look at what the queries see.
 #include "MapManager.h"
 #include "check.h"
 
@@ -7,42 +7,34 @@
 #include <deque>
 #include <iostream>
 #include <random>
-#include <stdexcept>
 #include <vector>
 
 namespace {
 
 // `count` points spaced 1 cm apart along x, starting at (x0, 0, 0).
-std::vector<Point3D> lineScan(double x0, size_t count) {
-    std::vector<Point3D> scan(count);
-    for (size_t i = 0; i < count; ++i) {
-        scan[i].position = Eigen::Vector3d(x0 + 0.01 * i, 0.0, 0.0);
-        scan[i].a2d = x0;  // tags each point with its scan
-    }
+std::vector<Eigen::Vector3d> lineScan(double x0, size_t count) {
+    std::vector<Eigen::Vector3d> scan;
+    for (size_t i = 0; i < count; ++i) scan.emplace_back(x0 + 0.01 * i, 0.0, 0.0);
     return scan;
 }
 
 size_t neighboursOf(const MapManager& map, double x) {
     size_t count = 0;
-    map.forEachInRadius(Eigen::Vector3d(x, 0.0, 0.0), 0.1, [&](const Point3D& p) {
-        CHECK(p.a2d == x);
-        ++count;
-    });
+    map.forEachInRadius(Eigen::Vector3d(x, 0.0, 0.0), 0.1, [&count](const Eigen::Vector3d&) { ++count; });
     return count;
 }
 
 void testWindowEvictsOldestScans() {
-    std::cout << "[1] Window of 3 scans of at most 4 points, through eviction and wrap-around..." << std::endl;
-    MapManager map(3, 4);
+    std::cout << "[1] Window of 3 scans, through eviction..." << std::endl;
+    MapManager map(3);
     CHECK(map.isEmpty());
 
     map.addScan(lineScan(10.0, 4));
     map.addScan(lineScan(20.0, 3));
     map.addScan(lineScan(30.0, 4));
-    CHECK(map.totalPoints() == 11);
+    CHECK(neighboursOf(map, 10.0) == 4);
 
-    map.addScan(lineScan(40.0, 4));  // evicts the scan at x = 10; this one wraps around the buffer
-    CHECK(map.totalPoints() == 11);
+    map.addScan(lineScan(40.0, 4));  // evicts the scan at x = 10
     CHECK(neighboursOf(map, 10.0) == 0);
     CHECK(neighboursOf(map, 20.0) == 3);
     CHECK(neighboursOf(map, 30.0) == 4);
@@ -50,7 +42,7 @@ void testWindowEvictsOldestScans() {
 
     map.addScan(lineScan(50.0, 2));
     map.addScan(lineScan(60.0, 4));
-    CHECK(map.totalPoints() == 10);
+    CHECK(neighboursOf(map, 20.0) == 0);
     CHECK(neighboursOf(map, 30.0) == 0);
     CHECK(neighboursOf(map, 40.0) == 4);
     CHECK(neighboursOf(map, 50.0) == 2);
@@ -59,27 +51,14 @@ void testWindowEvictsOldestScans() {
     CHECK(!map.hasCloseNeighbor(Eigen::Vector3d(10.0, 0.0, 0.0), 0.05));
 }
 
-void testOversizedScanThrows() {
-    std::cout << "[2] A scan above the per-scan cap throws std::length_error..." << std::endl;
-    MapManager map(3, 4);
-    bool threw = false;
-    try {
-        map.addScan(lineScan(0.0, 5));
-    } catch (const std::length_error&) {
-        threw = true;
-    }
-    CHECK(threw);
-    CHECK(map.isEmpty());
-}
-
-// Positions of the points in `scans` within r of q (d < r, or d <= r when `inclusive`).
-std::vector<Eigen::Vector3d> bruteForce(const std::deque<std::vector<Point3D>>& scans,
+// The points in `scans` within r of q (d < r, or d <= r when `inclusive`).
+std::vector<Eigen::Vector3d> bruteForce(const std::deque<std::vector<Eigen::Vector3d>>& scans,
                                         const Eigen::Vector3d& q, double r, bool inclusive) {
     std::vector<Eigen::Vector3d> found;
     for (const auto& scan : scans) {
-        for (const Point3D& p : scan) {
-            const double d2 = (q - p.position).squaredNorm();
-            if (d2 < r * r || (inclusive && d2 == r * r)) found.push_back(p.position);
+        for (const Eigen::Vector3d& p : scan) {
+            const double d2 = (q - p).squaredNorm();
+            if (d2 < r * r || (inclusive && d2 == r * r)) found.push_back(p);
         }
     }
     return found;
@@ -90,18 +69,18 @@ bool lexLess(const Eigen::Vector3d& a, const Eigen::Vector3d& b) {
 }
 
 void testQueriesMatchBruteForce() {
-    std::cout << "[3] Random scans through 40 evictions: queries equal brute force..." << std::endl;
+    std::cout << "[2] Random scans through 40 evictions: queries equal brute force..." << std::endl;
     constexpr int kWindow = 5;
-    MapManager map(kWindow, 400);
-    std::deque<std::vector<Point3D>> window;
+    MapManager map(kWindow);
+    std::deque<std::vector<Eigen::Vector3d>> window;
     std::mt19937 rng(7);
 
     for (int s = 0; s < kWindow + 40; ++s) {
         // Alternate dense scans, which pile many points into each cell, with sparse wide ones
         const double half = s % 2 == 0 ? 0.5 : 3.0;
         std::uniform_real_distribution<double> coord(-half, half);
-        std::vector<Point3D> scan(std::uniform_int_distribution<size_t>(0, 400)(rng));
-        for (Point3D& p : scan) p.position = Eigen::Vector3d(coord(rng), coord(rng), coord(rng));
+        std::vector<Eigen::Vector3d> scan(std::uniform_int_distribution<size_t>(0, 400)(rng));
+        for (Eigen::Vector3d& p : scan) p = Eigen::Vector3d(coord(rng), coord(rng), coord(rng));
         map.addScan(scan);
         window.push_back(scan);
         if (window.size() > kWindow) window.pop_front();
@@ -111,7 +90,7 @@ void testQueriesMatchBruteForce() {
             const Eigen::Vector3d q(query(rng), query(rng), query(rng));
             for (const double r : {0.05, 0.2, 1.0}) {
                 std::vector<Eigen::Vector3d> got;
-                map.forEachInRadius(q, r, [&got](const Point3D& p) { got.push_back(p.position); });
+                map.forEachInRadius(q, r, [&got](const Eigen::Vector3d& p) { got.push_back(p); });
                 std::vector<Eigen::Vector3d> want = bruteForce(window, q, r, false);
                 std::sort(got.begin(), got.end(), lexLess);
                 std::sort(want.begin(), want.end(), lexLess);
@@ -123,13 +102,11 @@ void testQueriesMatchBruteForce() {
 }
 
 void testRadiusBoundary() {
-    std::cout << "[4] A point at exactly r: hasCloseNeighbor counts it, forEachInRadius does not..." << std::endl;
-    MapManager map(2, 1);
-    Point3D p;
-    p.position = Eigen::Vector3d(0.25, 0.0, 0.0);
-    map.addScan({p});
+    std::cout << "[3] A point at exactly r: hasCloseNeighbor counts it, forEachInRadius does not..." << std::endl;
+    MapManager map(2);
+    map.addScan({Eigen::Vector3d(0.25, 0.0, 0.0)});
     bool visited = false;
-    map.forEachInRadius(Eigen::Vector3d::Zero(), 0.25, [&visited](const Point3D&) { visited = true; });
+    map.forEachInRadius(Eigen::Vector3d::Zero(), 0.25, [&visited](const Eigen::Vector3d&) { visited = true; });
     CHECK(!visited);
     CHECK(map.hasCloseNeighbor(Eigen::Vector3d::Zero(), 0.25));
     CHECK(!map.hasCloseNeighbor(Eigen::Vector3d::Zero(), 0.2499));
@@ -139,7 +116,6 @@ void testRadiusBoundary() {
 
 int main() {
     testWindowEvictsOldestScans();
-    testOversizedScanThrows();
     testQueriesMatchBruteForce();
     testRadiusBoundary();
 
