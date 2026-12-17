@@ -239,9 +239,8 @@ std::vector<Point3D> generateRoomScanInSensorFrame(const Eigen::Isometry3d& sens
 }
 
 void testEndToEnd() {
-    std::cout << "[4] Testing end-to-end FeatureExtractor + MapManager + ImlsMatcher..." << std::endl;
+    std::cout << "[4] Testing end-to-end features + MapManager + ImlsMatcher..." << std::endl;
 
-    FeatureExtractor extractor(100 /* s per list */, 0.30 /* r_max */);
     MapManager map(20 /* max scans */, generateRoomScanInSensorFrame(Eigen::Isometry3d::Identity()).size());
     ImlsMatcher matcher(ImlsConfig{0.08, 0.30, 20, 6});
 
@@ -260,7 +259,7 @@ void testEndToEnd() {
 
         std::vector<Point3D> scan = generateRoomScanInSensorFrame(gt);
 
-        extractor.computeNormalsAndPlanarity(scan, 10);
+        computeNormalsAndPlanarity(scan, 10);
 
         Eigen::Isometry3d pose = Eigen::Isometry3d::Identity();
         if (f > 0) {
@@ -268,7 +267,7 @@ void testEndToEnd() {
                 ? est_poses[0]
                 : predictNextPose(est_poses[f - 2], est_poses[f - 1]);
 
-            std::vector<Point3D> samples = extractor.selectObservabilitySamples(scan, map, guess);
+            std::vector<Point3D> samples = selectObservabilitySamples(scan, map, guess, 100 /* s per list */, 0.30 /* r_max */);
             CHECK(!samples.empty());
 
             pose = matcher.match(map, samples, guess);

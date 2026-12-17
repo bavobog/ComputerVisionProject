@@ -1,21 +1,38 @@
 #include "FeatureExtractor.h"
 #include "MapManager.h"
+#include "nanoflann.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
-FeatureExtractor::FeatureExtractor(size_t s_samples_per_list, double r_outlier_max, size_t max_scan_points)
-    : s_samples_(s_samples_per_list), r_max_(r_outlier_max),
-      scan_tree_(3, scan_adaptor_, kPerScanTreeParams) {
-    scan_tree_.vAcc_.reserve(max_scan_points);
-}
+namespace {
 
-void FeatureExtractor::computeNormalsAndPlanarity(std::vector<Point3D>& scan_points, int k_neighbors) {
+struct ScanPointCloudAdaptor {
+    const std::vector<Point3D>& pts;
+
+    [[nodiscard]] inline size_t kdtree_get_point_count() const { return pts.size(); }
+
+    [[nodiscard]] inline double kdtree_get_pt(const size_t idx, const size_t dim) const {
+        return pts[idx].position[dim];
+    }
+
+    template <class BBOX>
+    bool kdtree_get_bbox(BBOX&) const { return false; }
+};
+
+using ScanKDTree = nanoflann::KDTreeSingleIndexAdaptor<
+    nanoflann::L2_Simple_Adaptor<double, ScanPointCloudAdaptor>,
+    ScanPointCloudAdaptor, 3, uint32_t>;
+
+} // namespace
+
+void computeNormalsAndPlanarity(std::vector<Point3D>& scan_points, int k_neighbors) {
     const size_t num_points = scan_points.size();
     if (num_points < static_cast<size_t>(k_neighbors)) return;
 
-    scan_adaptor_.pts = &scan_points;
-    scan_tree_.buildIndex();
+    const ScanPointCloudAdaptor adaptor{scan_points};
+    const ScanKDTree tree(3, adaptor);
 
     #pragma omp parallel
     {
@@ -24,8 +41,8 @@ void FeatureExtractor::computeNormalsAndPlanarity(std::vector<Point3D>& scan_poi
 
         #pragma omp for nowait
         for (int i = 0; i < static_cast<int>(num_points); ++i) {
-            scan_tree_.knnSearch(scan_points[i].position.data(), k_neighbors,
-                                  neighbor_indices.data(), out_dists_sq.data());
+            tree.knnSearch(scan_points[i].position.data(), k_neighbors,
+                           neighbor_indices.data(), out_dists_sq.data());
 
             Eigen::Vector3d centroid = Eigen::Vector3d::Zero();
             for (int k = 0; k < k_neighbors; ++k) {
@@ -64,7 +81,7 @@ void FeatureExtractor::computeNormalsAndPlanarity(std::vector<Point3D>& scan_poi
     }
 }
 
-std::array<double, 9> FeatureExtractor::computeObservabilityScores(const Point3D& pt) {
+static std::array<double, 9> computeObservabilityScores(const Point3D& pt) {
     const Eigen::Vector3d& x = pt.position;
     const Eigen::Vector3d& n = pt.normal;
     double a2d_sq = pt.a2d * pt.a2d;
@@ -84,10 +101,11 @@ std::array<double, 9> FeatureExtractor::computeObservabilityScores(const Point3D
     };
 }
 
-std::vector<Point3D> FeatureExtractor::selectObservabilitySamples(
+std::vector<Point3D> selectObservabilitySamples(
     const std::vector<Point3D>& scan_points,
     const MapManager& map_manager,
-    const Eigen::Isometry3d& predicted_pose) const
+    const Eigen::Isometry3d& predicted_pose,
+    size_t s_samples_per_list, double r_outlier_max)
 {
     const size_t num_points = scan_points.size();
     std::vector<std::array<double, 9>> all_scores(num_points);
@@ -95,7 +113,7 @@ std::vector<Point3D> FeatureExtractor::selectObservabilitySamples(
     #pragma omp parallel for
     for (int i = 0; i < static_cast<int>(num_points); ++i) {
         all_scores[i] = computeObservabilityScores(scan_points[i]);
-        near_map[i] = map_manager.hasCloseNeighbor(predicted_pose * scan_points[i].position, r_max_);
+        near_map[i] = map_manager.hasCloseNeighbor(predicted_pose * scan_points[i].position, r_outlier_max);
     }
     std::vector<size_t> candidates;
     for (size_t i = 0; i < num_points; ++i) {
@@ -103,7 +121,7 @@ std::vector<Point3D> FeatureExtractor::selectObservabilitySamples(
     }
 
     // The s best candidates of each of the 9 lists
-    const size_t s = std::min(s_samples_, candidates.size());
+    const size_t s = std::min(s_samples_per_list, candidates.size());
     std::vector<Point3D> selected_samples;
     selected_samples.reserve(9 * s);
     for (size_t k = 0; k < 9; ++k) {

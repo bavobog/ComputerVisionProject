@@ -45,14 +45,13 @@ std::vector<Point3D> generateCorridorScan(double y_offset) {
 
 int main() {
     std::cout << "Sampling a corridor scan against the same corridor 0.5 m behind it..." << std::endl;
-    FeatureExtractor extractor(100 /* s samples per list */, 0.20 /* r_max */);
     MapManager map_manager(100 /* max scans in window */, 1000 /* max points per scan */);
     map_manager.addScan(generateCorridorScan(0.0));
 
     std::vector<Point3D> scan = generateCorridorScan(0.5);
-    extractor.computeNormalsAndPlanarity(scan, 10);
+    computeNormalsAndPlanarity(scan, 10);
     const std::vector<Point3D> sampled_points =
-        extractor.selectObservabilitySamples(scan, map_manager, Eigen::Isometry3d::Identity());
+        selectObservabilitySamples(scan, map_manager, Eigen::Isometry3d::Identity(), 100 /* s per list */, 0.20 /* r_max */);
     std::cout << "    Selected " << sampled_points.size() << " observability samples out of "
               << scan.size() << " points." << std::endl;
     CHECK(!sampled_points.empty() && sampled_points.size() <= 900);
