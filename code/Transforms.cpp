@@ -1,19 +1,12 @@
 #include "Transforms.h"
 
-std::vector<Point3D> transformScan(
+std::vector<Eigen::Vector3d> transformScan(
     const std::vector<Point3D>& scan,
     const Eigen::Isometry3d& pose)
 {
-    std::vector<Point3D> out;
+    std::vector<Eigen::Vector3d> out;
     out.reserve(scan.size());
-    const Eigen::Matrix3d R = pose.linear();
-    for (const Point3D& pt : scan) {
-        Point3D transformed;
-        transformed.position = pose * pt.position;
-        transformed.normal = R * pt.normal;
-        transformed.a2d = pt.a2d;
-        out.push_back(transformed);
-    }
+    for (const Point3D& pt : scan) out.push_back(pose * pt.position);
     return out;
 }
 

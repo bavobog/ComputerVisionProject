@@ -21,7 +21,6 @@
 namespace {
 
 const int kMapScans = 100;
-const size_t kMaxScanPoints = 130000; // MapManager::addScan throws for a scan with more points after small-object removal
 const int kSamplesPerList = 100;
 const double kOutlierRadius = 0.20;
 const double kFirstStepRadius = 1.0; // about one city-speed step between two 10 Hz scans
@@ -132,7 +131,7 @@ int main(int argc, char** argv) {
     }
 
     const ImlsMatcher matcher;
-    MapManager map(kMapScans, kMaxScanPoints);
+    MapManager map(kMapScans);
     std::vector<Eigen::Isometry3d> poses;
     std::future<void> mapUpdate; // the previous scan's map insert overlaps this scan's preprocessing
 

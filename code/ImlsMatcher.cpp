@@ -26,8 +26,8 @@ std::optional<Correspondence> ImlsMatcher::projectPoint(
     Eigen::Matrix3d outer_sum = Eigen::Matrix3d::Zero();
     Eigen::Vector3d weighted_sum = Eigen::Vector3d::Zero();
     double weight_sum = 0.0;
-    map.forEachInRadius(query, config_.r, [&](const Point3D& nb) {
-        const Eigen::Vector3d d = nb.position - query;
+    map.forEachInRadius(query, config_.r, [&](const Eigen::Vector3d& nb) {
+        const Eigen::Vector3d d = nb - query;
         const double weight = std::exp(-d.squaredNorm() * inv_h2);
         ++count;
         sum += d;

@@ -5,8 +5,8 @@
 #include <Eigen/Geometry>
 #include <vector>
 
-// Transform a scan's positions (R * p + t) and normals (R * n) into another frame.
-std::vector<Point3D> transformScan(
+// The scan's point positions moved into another frame: pose * p.
+std::vector<Eigen::Vector3d> transformScan(
     const std::vector<Point3D>& scan,
     const Eigen::Isometry3d& pose);
 
