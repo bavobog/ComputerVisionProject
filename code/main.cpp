@@ -67,13 +67,14 @@ int main(int argc, char** argv) {
     PointCloudAdaptor adaptor(cloud);
     KDTree tree(3, adaptor, nanoflann::KDTreeSingleIndexAdaptorParams(10, nanoflann::KDTreeSingleIndexAdaptorFlags::SkipInitialBuildIndex));
     tree.vAcc_.reserve(kMaxScanPoints);
+    SmallObjectRemovalBuffers smallObjectBuffers;
 
     for (int frame = 0; frame < frames; ++frame) {
         char name[32];
         std::snprintf(name, sizeof name, "/velodyne/%06d.bin", frame);
         cloud = kittiLoader(sequenceDir + name);
         tree.buildIndex();
-        removeSmallObjects(cloud, tree);
+        removeSmallObjects(cloud, tree, smallObjectBuffers);
         std::vector<Point3D> scan = toPoints(cloud);
         extractor.computeNormalsAndPlanarity(scan);
 

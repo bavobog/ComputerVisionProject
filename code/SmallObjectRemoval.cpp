@@ -2,9 +2,10 @@
 #include <queue>
 #include <iostream>
 
-void removeSmallObjects(PointCloud& point_cloud, const KDTree& tree) {
-    std::vector<GroundDetectionData> data(point_cloud.points.size()); 
-    detectGround(point_cloud, data, tree);
+void removeSmallObjects(PointCloud& point_cloud, const KDTree& tree, SmallObjectRemovalBuffers& buffers) {
+    std::vector<GroundDetectionData>& data = buffers.data;
+    data.assign(point_cloud.points.size(), GroundDetectionData()); // reuses the previous scan's memory
+    detectGround(point_cloud, data, tree, buffers.ground);
     std::vector<std::vector<size_t>> clusters;
     clusterPoints(point_cloud, data, clusters, tree);
     detectSmallObjects(point_cloud, data, clusters);
