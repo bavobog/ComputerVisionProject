@@ -22,17 +22,16 @@ const size_t kMaxScanPoints = 130000; // MapManager::addScan throws for a scan w
 const int kSamplesPerList = 100;
 const double kOutlierRadius = 0.20;
 const double kFirstStepRadius = 1.0; // about one city-speed step between two 10 Hz scans
+const float kClusterRadius = 0.5f; // m, small-object clustering, as in the paper (section II); 0.75 was our earlier value
 
-std::vector<Point3D> toPoints(const PointCloud& cloud) {
-    std::vector<Point3D> points;
-    points.reserve(cloud.points.size());
+void toPoints(const PointCloud& cloud, std::vector<Point3D>& points) {
+    points.clear();
     for (const tPoint& p : cloud.points) {
         Point3D point;
         point.position = Eigen::Vector3d(p.x, p.y, p.z);
         point.normal = Eigen::Vector3d::Zero();
         points.push_back(point);
     }
-    return points;
 }
 
 void savePoses(const std::string& path, const std::vector<Eigen::Isometry3d>& poses) {
@@ -49,12 +48,18 @@ void savePoses(const std::string& path, const std::vector<Eigen::Isometry3d>& po
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc != 4) {
-        std::cerr << "usage: " << argv[0] << " <sequence dir> <frames> <output poses.txt>\n";
+    if (argc != 4 && argc != 5) {
+        std::cerr << "usage: " << argv[0] << " <sequence dir> <frames> <output poses.txt> [cluster radius m, default "
+                  << kClusterRadius << "]\n";
         return 2;
     }
     const std::string sequenceDir = argv[1];
     const int frames = std::atoi(argv[2]);
+    const float clusterRadius = argc == 5 ? std::strtof(argv[4], nullptr) : kClusterRadius;
+    if (!(clusterRadius > 0)) {
+        std::cerr << "cluster radius must be a positive number of meters, got " << argv[4] << "\n";
+        return 2;
+    }
 
     FeatureExtractor extractor(kSamplesPerList, kOutlierRadius, kMaxScanPoints);
     const ImlsMatcher matcher;
@@ -67,14 +72,18 @@ int main(int argc, char** argv) {
     PointCloudAdaptor adaptor(cloud);
     KDTree tree(3, adaptor, nanoflann::KDTreeSingleIndexAdaptorParams(10, nanoflann::KDTreeSingleIndexAdaptorFlags::SkipInitialBuildIndex));
     tree.vAcc_.reserve(kMaxScanPoints);
+    SmallObjectRemovalBuffers smallObjectBuffers;
+    std::string path;
+    std::vector<Point3D> scan;
 
     for (int frame = 0; frame < frames; ++frame) {
         char name[32];
         std::snprintf(name, sizeof name, "/velodyne/%06d.bin", frame);
-        cloud = kittiLoader(sequenceDir + name);
+        path.assign(sequenceDir).append(name);
+        kittiLoader(path, cloud);
         tree.buildIndex();
-        removeSmallObjects(cloud, tree);
-        std::vector<Point3D> scan = toPoints(cloud);
+        removeSmallObjects(cloud, tree, clusterRadius, smallObjectBuffers);
+        toPoints(cloud, scan);
         extractor.computeNormalsAndPlanarity(scan);
 
         Eigen::Isometry3d pose = Eigen::Isometry3d::Identity();

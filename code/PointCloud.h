@@ -15,4 +15,5 @@ struct PointCloud {
 };
 
 
-PointCloud kittiLoader(const std::string& filename);
+// Replaces the points of point_cloud with the scan in filename, reusing their memory
+void kittiLoader(const std::string& filename, PointCloud& point_cloud);
