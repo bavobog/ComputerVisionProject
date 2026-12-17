@@ -22,8 +22,7 @@ size_t checkedCapacity(size_t max_scans, size_t max_points_per_scan) {
 MapManager::MapManager(int max_scans, size_t max_points_per_scan)
     : max_scans_(checkedScanCount(max_scans)),
       max_points_per_scan_(max_points_per_scan),
-      map_points_(checkedCapacity(max_scans_, max_points_per_scan)),
-      scan_sizes_(max_scans_) {}
+      map_points_(checkedCapacity(max_scans_, max_points_per_scan)) {}
 
 void MapManager::addScan(const std::vector<Point3D>& scan_in_world) {
     if (scan_in_world.size() > max_points_per_scan_) {
@@ -32,8 +31,8 @@ void MapManager::addScan(const std::vector<Point3D>& scan_in_world) {
     const size_t capacity = map_points_.size();
 
     // Evict the oldest scan once the window is full. Its points are the oldest of their cells.
-    if (num_scans_ == max_scans_) {
-        const size_t evicted = scan_sizes_[oldest_scan_];
+    if (scan_sizes_.size() == max_scans_) {
+        const size_t evicted = scan_sizes_.front();
         for (size_t k = 0; k < evicted; ++k) {
             size_t slot = tail_ + k;
             if (slot >= capacity) slot -= capacity;
@@ -51,8 +50,7 @@ void MapManager::addScan(const std::vector<Point3D>& scan_in_world) {
         tail_ += evicted;
         if (tail_ >= capacity) tail_ -= capacity;
         count_ -= evicted;
-        oldest_scan_ = (oldest_scan_ + 1) % max_scans_;
-        --num_scans_;
+        scan_sizes_.pop_front();
     }
 
     // Copy the new scan in after the newest point, wrapping at the end of the buffer
@@ -64,8 +62,7 @@ void MapManager::addScan(const std::vector<Point3D>& scan_in_world) {
         if (++head == capacity) head = 0;
     }
 
-    scan_sizes_[(oldest_scan_ + num_scans_) % max_scans_] = scan_in_world.size();
-    ++num_scans_;
+    scan_sizes_.push_back(scan_in_world.size());
     count_ += scan_in_world.size();
 }
 
@@ -79,11 +76,4 @@ bool MapManager::hasCloseNeighbor(const Eigen::Vector3d& query_pt, double r_max)
         return !found;
     });
     return found;
-}
-
-void MapManager::queryRadius(const Eigen::Vector3d& query_pt, double r,
-                              std::vector<Point3D>& out_neighbors) const
-{
-    out_neighbors.clear();
-    forEachInRadius(query_pt, r, [&out_neighbors](const Point3D& p) { out_neighbors.push_back(p); });
 }

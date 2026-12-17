@@ -1,10 +1,11 @@
 #pragma once
 
-#include "FeatureExtractor.h"
+#include "Point3D.h"
 
-#include <Eigen/Dense>
+#include <Eigen/Core>
 #include <cmath>
 #include <cstdint>
+#include <deque>
 #include <unordered_map>
 #include <vector>
 
@@ -21,12 +22,8 @@ public:
     void addScan(const std::vector<Point3D>& scan_in_world);
     // True if a map point lies within r_max of query_pt (distance <= r_max), or the map is empty.
     bool hasCloseNeighbor(const Eigen::Vector3d& query_pt, double r_max) const;
-    // Fills out_neighbors with the map points within r of query_pt, in no particular order.
-    void queryRadius(const Eigen::Vector3d& query_pt, double r,
-                     std::vector<Point3D>& out_neighbors) const;
-    // Calls visit(const Point3D&) on each map point within r of query_pt (distance < r), in
-    // queryRadius's order, without copying or allocating. The order depends only on the map's
-    // contents and the query.
+    // Calls visit(const Point3D&) on each map point within r of query_pt (distance < r), without
+    // copying or allocating. The order depends only on the map's contents and the query.
     template <class Visitor>
     void forEachInRadius(const Eigen::Vector3d& query_pt, double r, Visitor&& visit) const;
 
@@ -72,9 +69,7 @@ private:
     size_t max_scans_;
     size_t max_points_per_scan_;
     std::vector<Point3D> map_points_;   // circular buffer, oldest scan first from tail_
-    std::vector<size_t> scan_sizes_;    // circular buffer of the window's scan sizes
-    size_t oldest_scan_ = 0;
-    size_t num_scans_ = 0;
+    std::deque<size_t> scan_sizes_;     // of the window's scans, oldest first
     size_t tail_ = 0;                   // ring slot of the oldest point
     size_t count_ = 0;
 
