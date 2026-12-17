@@ -17,7 +17,7 @@ public:
     float kdtree_get_pt(size_t idx, size_t dim) const;
 
     template <class BBOX>
-    bool kdtree_get_bbox(BBOX& bb) const {
+    bool kdtree_get_bbox(BBOX&) const {
         return false;
     }
 };

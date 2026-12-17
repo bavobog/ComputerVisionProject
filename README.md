@@ -1,5 +1,5 @@
 # ComputerVisionProject
-The project for the  computer vision course, implementing the IMLS-SLAM: scan-to-model matching based on 3D data paper.
+The project for the computer vision course, implementing the IMLS-SLAM: scan-to-model matching based on 3D data paper.
 
 ## Differences from the paper
 

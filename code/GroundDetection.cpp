@@ -3,7 +3,6 @@
 #include <cmath>
 #include <algorithm>
 #include <stdexcept>
-#include <fstream>
 
 
 
@@ -160,10 +159,6 @@ size_t findVoxel(const VoxelGrid& voxels, const VoxelCoordinates& voxel) {
 }
 
 void fitPlane(const PointCloud& point_cloud, const size_t* idx_points, size_t num_points, Eigen::Vector3f& plane_normal, float& d) {
-
-    if (num_points < 3) {
-        return;
-    }
 
     Eigen::Vector3f point_sum = Eigen::Vector3f::Zero();
 
@@ -474,19 +469,19 @@ void detectGround(const PointCloud& point_cloud, std::vector<GroundDetectionData
 
     std::cout << "Computing normals..." << std::endl;
     #pragma omp parallel for
-    for (int i = 0; i < point_cloud.points.size(); i++) {
+    for (size_t i = 0; i < point_cloud.points.size(); i++) {
         computeNormals(point_cloud, data, i, false); // Non filtered normal 
     }
 
     std::cout << "Computing filtered normals..." << std::endl;
     #pragma omp parallel for
-    for (int i = 0; i < point_cloud.points.size(); i++) {
+    for (size_t i = 0; i < point_cloud.points.size(); i++) {
         computeNormals(point_cloud, data, i, true); // Filtered normal 
     }
 
     std::cout << "Computing local planarity..." << std::endl;
     #pragma omp parallel for
-    for (int i = 0; i < point_cloud.points.size(); i++) {
+    for (size_t i = 0; i < point_cloud.points.size(); i++) {
         computeLocalPlanarity(point_cloud, data, i);
     }
 
@@ -498,20 +493,4 @@ void detectGround(const PointCloud& point_cloud, std::vector<GroundDetectionData
     std::cout << "Selecting ground seed..." << std::endl;
     voxelGrowing(point_cloud, data, buffers, voxel_size);
     
-}
-
-void exportGround(const PointCloud& point_cloud, const std::vector<GroundDetectionData>& data) {
-
-    std::ofstream file("ground_detection.txt");
-
-    for (size_t i = 0; i < point_cloud.points.size(); i++) {
-
-        file << point_cloud.points[i].x << " "
-             << point_cloud.points[i].y << " "
-             << point_cloud.points[i].z << " "
-             << data[i].isGround << " "
-             << data[i].isSmallObject << "\n";
-    }
-
-    file.close();
 }

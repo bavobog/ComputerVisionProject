@@ -10,8 +10,8 @@
 
 struct GroundDetectionData {
     float density;
-    size_t neighbours[50];
-    float distances[50];
+    size_t neighbours[N_NEIGHBOURS];
+    float distances[N_NEIGHBOURS];
     Eigen::Vector3f normal = Eigen::Vector3f::Zero();
     Eigen::Vector3f filtered_normal = Eigen::Vector3f::Zero();
     Eigen::Vector3f plane_normal = Eigen::Vector3f::Zero();
@@ -74,4 +74,3 @@ size_t seedSelection(const std::vector<GroundDetectionData>& data, const std::ve
 size_t growGroundRegion(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, GroundDetectionBuffers& buffers, float voxel_size, size_t idx_seed);
 void voxelGrowing(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, GroundDetectionBuffers& buffers, float voxel_size);
 void detectGround(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, const KDTree& tree, GroundDetectionBuffers& buffers);
-void exportGround(const PointCloud& point_cloud, const std::vector<GroundDetectionData>& data);
