@@ -12,7 +12,7 @@ bash run.sh
 ## Where the paper's sections are in the code
 
 - `code/main.cpp`: the loop over scans, and the 0.22 deg vertical-angle correction for KITTI (section VI-B)
-- `code/PointCloud`, `code/PointCloudAdaptor`: loading a KITTI scan, and the KD-tree over it that ground detection and small-object removal search
+- `code/KittiLoader`: loading a KITTI scan; `code/Point3D.h`: the point type and the KD-tree over a scan that every step searches
 - `code/GroundDetection`: ground points by voxel growing, after [9] (section III)
 - `code/SmallObjectRemoval`: clusters of points closer than 0.5 m, and removal of those smaller than 14 x 14 x 4 m (section III)
 - `code/Transforms`: the constant-velocity pose prediction (section III), and moving a scan into the world frame
