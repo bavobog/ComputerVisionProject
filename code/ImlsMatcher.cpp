@@ -21,10 +21,6 @@ std::optional<SurfaceProjection> ImlsMatcher::projectPoint(
     const MapManager& map,
     const Eigen::Vector3d& query) const
 {
-    if (config_.h <= 0.0 || config_.r <= 0.0) {
-        return std::nullopt;
-    }
-
     // One pass over the neighbors, in offsets d = p - x from the query, gathers the kernel weights
     // and the moments of the PCA, so neighbors are neither copied nor stored.
     const double inv_h2 = 1.0 / (config_.h * config_.h);
@@ -54,7 +50,7 @@ std::optional<SurfaceProjection> ImlsMatcher::projectPoint(
     const Eigen::Vector3d normal = pca.eigenvectors().col(0).normalized();
 
     const double distance = -normal.dot(weighted_sum / weight_sum);
-    return SurfaceProjection{query - distance * normal, normal, distance};
+    return SurfaceProjection{query - distance * normal, normal};
 }
 
 Eigen::Isometry3d ImlsMatcher::solvePointToPlaneStep(
@@ -125,18 +121,12 @@ Eigen::Isometry3d ImlsMatcher::solvePointToPlaneStep(
     return step;
 }
 
-MatchResult ImlsMatcher::match(
+Eigen::Isometry3d ImlsMatcher::match(
     const MapManager& map,
     const std::vector<Point3D>& samples,
     const Eigen::Isometry3d& initial_pose) const
 {
-    MatchResult result;
-    result.pose = initial_pose;
-
-    if (map.isEmpty() || samples.size() < config_.min_correspondences || config_.max_iterations <= 0) {
-        return result;
-    }
-
+    Eigen::Isometry3d pose = initial_pose;
     std::vector<std::optional<Correspondence>> slots(samples.size());
     std::vector<Correspondence> correspondences;
     correspondences.reserve(samples.size());
@@ -144,7 +134,7 @@ MatchResult ImlsMatcher::match(
     for (int it = 0; it < config_.max_iterations; ++it) {
         #pragma omp parallel for schedule(static)
         for (int i = 0; i < static_cast<int>(samples.size()); ++i) {
-            Eigen::Vector3d x = result.pose * samples[i].position;
+            Eigen::Vector3d x = pose * samples[i].position;
             if (auto proj = projectPoint(map, x)) {
                 slots[i] = Correspondence{x, proj->point, proj->normal};
             } else {
@@ -154,26 +144,16 @@ MatchResult ImlsMatcher::match(
 
         // Compact in index order for deterministic normal-equation accumulation.
         correspondences.clear();
-        double sum_sq_dist = 0.0;
         for (const auto& slot : slots) {
-            if (!slot) continue;
-            double d = slot->normal.dot(slot->target - slot->source);
-            sum_sq_dist += d * d;
-            correspondences.push_back(*slot);
+            if (slot) correspondences.push_back(*slot);
         }
-
-        result.correspondences = correspondences.size();
-        result.rms_distance =
-            correspondences.empty() ? 0.0 : std::sqrt(sum_sq_dist / correspondences.size());
-
         if (correspondences.size() < config_.min_correspondences) {
             break;
         }
 
-        result.pose = solvePointToPlaneStep(correspondences) * result.pose;
-        result.pose.linear() = Eigen::Quaterniond(result.pose.linear()).normalized().toRotationMatrix();
-        result.iterations = it + 1;
+        pose = solvePointToPlaneStep(correspondences) * pose;
+        pose.linear() = Eigen::Quaterniond(pose.linear()).normalized().toRotationMatrix();
     }
 
-    return result;
+    return pose;
 }

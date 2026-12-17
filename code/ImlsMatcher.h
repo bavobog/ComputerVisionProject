@@ -2,7 +2,6 @@
 
 #include "MapManager.h"
 #include "Point3D.h"
-#include "Transforms.h" // callers of the matcher also get transformScan and predictNextPose
 
 #include <Eigen/Geometry>
 
@@ -20,7 +19,6 @@ struct ImlsConfig {
 struct SurfaceProjection {
     Eigen::Vector3d point;     // Projected point y = x - I(x) * n on the IMLS surface
     Eigen::Vector3d normal;    // Unit surface normal n from the PCA of the map neighbors
-    double distance = 0.0;     // Signed IMLS distance I(x) along normal
 };
 
 struct Correspondence {
@@ -29,18 +27,9 @@ struct Correspondence {
     Eigen::Vector3d normal;    // Unit surface normal n at target
 };
 
-struct MatchResult {
-    Eigen::Isometry3d pose = Eigen::Isometry3d::Identity();
-    int iterations = 0;
-    size_t correspondences = 0;
-    double rms_distance = 0.0;
-};
-
 class ImlsMatcher {
 public:
     explicit ImlsMatcher(ImlsConfig config = ImlsConfig{});
-
-    const ImlsConfig& config() const { return config_; }
 
     // Project a single world-frame query point onto the IMLS surface defined by `map`.
     std::optional<SurfaceProjection> projectPoint(
@@ -53,8 +42,8 @@ public:
         const std::vector<Correspondence>& correspondences);
 
     // Register sampled scan points against the accumulated map via iterative IMLS point-to-plane ICP.
-    // `initial_pose` maps sample coordinates into the map/world frame.
-    MatchResult match(
+    // `initial_pose` and the returned pose map sample coordinates into the map/world frame.
+    Eigen::Isometry3d match(
         const MapManager& map,
         const std::vector<Point3D>& samples,
         const Eigen::Isometry3d& initial_pose = Eigen::Isometry3d::Identity()) const;

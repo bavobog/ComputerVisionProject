@@ -4,6 +4,7 @@
 #include "code/PointCloud.h"
 #include "code/PointCloudAdaptor.h"
 #include "code/SmallObjectRemoval.h"
+#include "code/Transforms.h"
 
 #include <chrono>
 #include <cmath>
@@ -24,7 +25,7 @@ const size_t kMaxScanPoints = 130000; // MapManager::addScan throws for a scan w
 const int kSamplesPerList = 100;
 const double kOutlierRadius = 0.20;
 const double kFirstStepRadius = 1.0; // about one city-speed step between two 10 Hz scans
-const float kClusterRadius = 0.5f; // m, small-object clustering, as in the paper (section II); 0.75 was our earlier value
+const float kClusterRadius = 0.5f; // m, small-object clustering, as in the paper (section II)
 const double kVerticalAngleCorrection = 0.22 * M_PI / 180.0; // rad, the paper's KITTI calibration (section VI-B)
 
 // KITTI's scans have every beam too low, which pitches the estimate nose down as the car drives.
@@ -95,12 +96,7 @@ void saveSamples(const std::string& path, const std::vector<Point3D>& scan, cons
 
 void toPoints(const PointCloud& cloud, std::vector<Point3D>& points) {
     points.clear();
-    for (const tPoint& p : cloud.points) {
-        Point3D point;
-        point.position = Eigen::Vector3d(p.x, p.y, p.z);
-        point.normal = Eigen::Vector3d::Zero();
-        points.push_back(point);
-    }
+    for (const tPoint& p : cloud.points) points.push_back(Point3D{Eigen::Vector3d(p.x, p.y, p.z)});
 }
 
 } // namespace
@@ -190,10 +186,10 @@ int main(int argc, char** argv) {
                 ImlsConfig coarse;
                 coarse.r = kFirstStepRadius;
                 const FeatureExtractor coarseExtractor(kSamplesPerList, kFirstStepRadius);
-                guess = ImlsMatcher(coarse).match(map, coarseExtractor.selectObservabilitySamples(scan, map, guess), guess).pose;
+                guess = ImlsMatcher(coarse).match(map, coarseExtractor.selectObservabilitySamples(scan, map, guess), guess);
             }
             const std::vector<Point3D> samples = extractor.selectObservabilitySamples(scan, map, guess);
-            pose = matcher.match(map, samples, guess).pose;
+            pose = matcher.match(map, samples, guess);
             time.match = lap(t);
             if (frame == samplesFrame) saveSamples(samplesPath, scan, samples);
         }
