@@ -1,6 +1,25 @@
 # ComputerVisionProject
 The project for the computer vision course, implementing the IMLS-SLAM: scan-to-model matching based on 3D data paper.
 
+## How to run
+
+```
+bash run.sh
+```
+
+`run.sh` builds `slam` in Release, downloads the first 100 scans of KITTI sequence 00 with their calibration and ground truth into `data/`, runs `slam` on them and scores the result. It writes everything to a fresh `results/`: the estimated poses, the KITTI error in `metrics.csv`, trajectory, map and error plots in `figures/`, and the machine and wall times in `run_info.txt`. On a Ryzen 7 7800X3D (16 threads) a run takes about 35 s once the data is downloaded, 27 s of it in `slam`; the first run also downloads about 190 MB of scans. `SEQUENCES="00 05" FRAMES=200 bash run.sh` runs other sequences and lengths, and `FRAMES=5000` runs whole sequences. It needs CMake 3.17 or later, a C++17 compiler with OpenMP, and python3 with numpy and matplotlib (`requirements.txt`). To run the unit tests, build with CMake and run `ctest` in the build directory.
+
+## Where the paper's sections are in the code
+
+- `code/main.cpp`: the loop over scans, and the 0.22 deg vertical-angle correction for KITTI (section VI-B)
+- `code/PointCloud`, `code/PointCloudAdaptor`: loading a KITTI scan, and the KD-tree over it that ground detection and small-object removal search
+- `code/GroundDetection`: ground points by voxel growing, after [9] (section III)
+- `code/SmallObjectRemoval`: clusters of points closer than 0.5 m, and removal of those smaller than 14 x 14 x 4 m (section III)
+- `code/Transforms`: the constant-velocity pose prediction (section III), and moving a scan into the world frame
+- `code/FeatureExtractor`: scan normals, planarity a2D, and the samples from the nine observability lists (section IV)
+- `code/MapManager`: the map of the last 100 scans and its neighbour searches (section V, kept between scans as section VI-C suggests)
+- `code/ImlsMatcher`: projection onto the IMLS surface and the point-to-plane ICP steps (section V)
+
 ## Differences from the paper
 
 ### Scan normals use a fixed 10-point neighbourhood
