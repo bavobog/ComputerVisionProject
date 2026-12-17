@@ -13,7 +13,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-from evaluate import load_poses, load_velo_to_cam
+from evaluate import align, load_poses, load_velo_to_cam
 
 KEY_BITS = 21  # per axis; with a 0.05 m voxel that is +-52 km around the start
 
@@ -137,6 +137,7 @@ def plot_errors(args):
     if len(est) > len(gt):
         raise SystemExit(f"{args.poses}: {len(est)} poses but {args.sequence_dir} has {len(gt)}")
     gt = gt[: len(est)]
+    est = align(gt, est)
 
     t_err = np.linalg.norm(est[:, :3, 3] - gt[:, :3, 3], axis=1)
     # camera 0 frame: y points down, so heading is the angle of the forward axis z about y
@@ -155,7 +156,8 @@ def plot_errors(args):
         ax.grid(color="#e5e5e5", lw=0.8)
     name = os.path.basename(os.path.normpath(args.sequence_dir))
     top.set_title(f"sequence {name}: estimate vs ground truth over {len(est)} frames "
-                  f"(max {t_err.max():.2f} m, {np.abs(h_err).max():.2f} deg)")
+                  f"(max {t_err.max():.2f} m, {np.abs(h_err).max():.2f} deg)\n"
+                  "estimate rigidly aligned to ground truth over all frames (least squares on positions)")
     save(fig, args.out)
 
 
