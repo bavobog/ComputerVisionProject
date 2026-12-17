@@ -50,13 +50,6 @@ public:
         const MapManager& map,
         const Eigen::Vector3d& query) const;
 
-    // Same, filling a caller-owned neighbor buffer so its capacity is reused across queries.
-    // MapManager::queryRadius still allocates its KD-Tree result list on every call.
-    std::optional<SurfaceProjection> projectPoint(
-        const MapManager& map,
-        const Eigen::Vector3d& query,
-        std::vector<Point3D>& neighbors_buf) const;
-
     // Solve one linearized 6-DoF point-to-plane ICP step.
     // Returns an incremental rigid transform dT such that dT * source aligns to (target, normal).
     static Eigen::Isometry3d solvePointToPlaneStep(

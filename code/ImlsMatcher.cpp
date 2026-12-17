@@ -21,47 +21,39 @@ std::optional<SurfaceProjection> ImlsMatcher::projectPoint(
     const MapManager& map,
     const Eigen::Vector3d& query) const
 {
-    std::vector<Point3D> neighbors;
-    return projectPoint(map, query, neighbors);
-}
-
-std::optional<SurfaceProjection> ImlsMatcher::projectPoint(
-    const MapManager& map,
-    const Eigen::Vector3d& query,
-    std::vector<Point3D>& neighbors_buf) const
-{
-    if (config_.h <= 0.0 || config_.r <= 0.0 || map.isEmpty()) {
+    if (config_.h <= 0.0 || config_.r <= 0.0) {
         return std::nullopt;
     }
 
-    map.queryRadius(query, config_.r, neighbors_buf);
-    if (neighbors_buf.size() < 3) { // a plane needs 3 points
-        return std::nullopt;
-    }
-
-    // Section V: one normal per query, from its map neighbors, shared by all of them. With one
-    // normal n, equation 1 is I(x) = n.(x - c) for the kernel-weighted centroid c.
+    // One pass over the neighbors, in offsets d = p - x from the query, gathers the kernel weights
+    // and the moments of the PCA, so neighbors are neither copied nor stored.
     const double inv_h2 = 1.0 / (config_.h * config_.h);
-    Eigen::Vector3d mean = Eigen::Vector3d::Zero();
+    size_t count = 0;
+    Eigen::Vector3d sum = Eigen::Vector3d::Zero();
+    Eigen::Matrix3d outer_sum = Eigen::Matrix3d::Zero();
     Eigen::Vector3d weighted_sum = Eigen::Vector3d::Zero();
     double weight_sum = 0.0;
-    for (const Point3D& nb : neighbors_buf) {
-        double weight = std::exp(-(query - nb.position).squaredNorm() * inv_h2);
-        mean += nb.position;
-        weighted_sum += weight * nb.position;
+    map.forEachInRadius(query, config_.r, [&](const Point3D& nb) {
+        const Eigen::Vector3d d = nb.position - query;
+        const double weight = std::exp(-d.squaredNorm() * inv_h2);
+        ++count;
+        sum += d;
+        outer_sum.noalias() += d * d.transpose();
+        weighted_sum += weight * d;
         weight_sum += weight;
+    });
+    if (count < 3) { // a plane needs 3 points
+        return std::nullopt;
     }
-    mean /= static_cast<double>(neighbors_buf.size());
 
-    Eigen::Matrix3d covariance = Eigen::Matrix3d::Zero();
-    for (const Point3D& nb : neighbors_buf) {
-        Eigen::Vector3d d = nb.position - mean;
-        covariance += d * d.transpose();
-    }
+    // Section V: one normal per query, from the PCA of its map neighbors, shared by all of them.
+    // With one normal n, equation 1 is I(x) = n.(x - c) for the kernel-weighted centroid
+    // c = x + weighted_sum / weight_sum.
+    const Eigen::Matrix3d covariance = outer_sum - sum * sum.transpose() / static_cast<double>(count);
     Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> pca(covariance);
     const Eigen::Vector3d normal = pca.eigenvectors().col(0).normalized();
 
-    double distance = normal.dot(query - weighted_sum / weight_sum);
+    const double distance = -normal.dot(weighted_sum / weight_sum);
     return SurfaceProjection{query - distance * normal, normal, distance};
 }
 
@@ -153,17 +145,13 @@ MatchResult ImlsMatcher::match(
         config_.rotation_epsilon > 0.0 || config_.translation_epsilon > 0.0;
 
     for (int it = 0; it < config_.max_iterations; ++it) {
-        #pragma omp parallel
-        {
-            std::vector<Point3D> neighbors_buf;
-            #pragma omp for schedule(static)
-            for (int i = 0; i < static_cast<int>(samples.size()); ++i) {
-                Eigen::Vector3d x = result.pose * samples[i].position;
-                if (auto proj = projectPoint(map, x, neighbors_buf)) {
-                    slots[i] = Correspondence{x, proj->point, proj->normal};
-                } else {
-                    slots[i].reset();
-                }
+        #pragma omp parallel for schedule(static)
+        for (int i = 0; i < static_cast<int>(samples.size()); ++i) {
+            Eigen::Vector3d x = result.pose * samples[i].position;
+            if (auto proj = projectPoint(map, x)) {
+                slots[i] = Correspondence{x, proj->point, proj->normal};
+            } else {
+                slots[i].reset();
             }
         }
 
