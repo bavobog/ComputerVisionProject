@@ -1,6 +1,5 @@
 #pragma once
-#include "PointCloud.h"
-#include "PointCloudAdaptor.h"
+#include "Point3D.h"
 #include "GroundDetection.h"
 #include <atomic>
 
@@ -16,7 +15,7 @@ struct SmallObjectRemovalBuffers {
 };
 
 // cluster_radius: non-ground points closer than this to each other (in m) share a cluster
-void removeSmallObjects(PointCloud& point_cloud, const KDTree& tree, float cluster_radius, SmallObjectRemovalBuffers& buffers);
-void clusterPoints(const PointCloud& point_cloud, const KDTree& tree, float radius, SmallObjectRemovalBuffers& buffers);
-void detectSmallObjects(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, const std::vector<std::vector<size_t>>& clusters);
-void filterSmallObjects(PointCloud& point_cloud, const std::vector<GroundDetectionData>& data);
+void removeSmallObjects(std::vector<Point3D>& point_cloud, const ScanKDTree& tree, double cluster_radius, SmallObjectRemovalBuffers& buffers);
+void clusterPoints(const std::vector<Point3D>& point_cloud, const ScanKDTree& tree, double radius, SmallObjectRemovalBuffers& buffers);
+void detectSmallObjects(const std::vector<Point3D>& point_cloud, std::vector<GroundDetectionData>& data, const std::vector<std::vector<size_t>>& clusters);
+void filterSmallObjects(std::vector<Point3D>& point_cloud, const std::vector<GroundDetectionData>& data);

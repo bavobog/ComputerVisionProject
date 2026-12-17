@@ -1,8 +1,8 @@
 #include "SmallObjectRemoval.h"
 
-void removeSmallObjects(PointCloud& point_cloud, const KDTree& tree, float cluster_radius, SmallObjectRemovalBuffers& buffers) {
+void removeSmallObjects(std::vector<Point3D>& point_cloud, const ScanKDTree& tree, double cluster_radius, SmallObjectRemovalBuffers& buffers) {
     std::vector<GroundDetectionData>& data = buffers.data;
-    data.assign(point_cloud.points.size(), GroundDetectionData()); // reuses the previous scan's memory
+    data.assign(point_cloud.size(), GroundDetectionData()); // reuses the previous scan's memory
     detectGround(point_cloud, data, tree, buffers.ground);
     clusterPoints(point_cloud, tree, cluster_radius, buffers);
     detectSmallObjects(point_cloud, data, buffers.clusters);
@@ -24,14 +24,14 @@ struct ClusterLinker {
     const std::vector<GroundDetectionData>& data;
     std::vector<std::atomic<size_t>>& parent;
     size_t i;
-    float radius_squared;
+    double radius_squared;
     size_t found = 0;
 
-    float worstDist() const { return radius_squared; }
+    double worstDist() const { return radius_squared; }
     bool full() const { return true; }
     size_t size() const { return found; }
 
-    bool addPoint(float distance_squared, size_t idx) {
+    bool addPoint(double distance_squared, size_t idx) {
         found++;
         if (distance_squared >= radius_squared || idx <= i || data[idx].isGround) {
             return true; // each pair once
@@ -51,11 +51,11 @@ struct ClusterLinker {
 // Clusters are the connected components of non-ground points closer than radius to each other,
 // found with a concurrent union-find over parallel radius searches. They come out in the order a
 // serial BFS from the lowest unvisited point finds them, each with its points in increasing order.
-void clusterPoints(const PointCloud& point_cloud, const KDTree& tree, float radius, SmallObjectRemovalBuffers& buffers) {
+void clusterPoints(const std::vector<Point3D>& point_cloud, const ScanKDTree& tree, double radius, SmallObjectRemovalBuffers& buffers) {
     const std::vector<GroundDetectionData>& data = buffers.data;
     std::vector<std::atomic<size_t>>& parent = buffers.parent;
 
-    const size_t n = point_cloud.points.size();
+    const size_t n = point_cloud.size();
 
     if (parent.size() < n) {
         parent = std::vector<std::atomic<size_t>>(n); // atomics cannot be moved, so no resize
@@ -69,7 +69,7 @@ void clusterPoints(const PointCloud& point_cloud, const KDTree& tree, float radi
         if (data[i].isGround) {
             continue;
         }
-        const float query[3] = {point_cloud.points[i].x, point_cloud.points[i].y, point_cloud.points[i].z};
+        const double query[3] = {point_cloud[i].position.x(), point_cloud[i].position.y(), point_cloud[i].position.z()};
         ClusterLinker linker{data, parent, i, radius*radius};
         tree.radiusSearchCustomCallback(query, linker, nanoflann::SearchParameters(0, false));
     }
@@ -98,26 +98,26 @@ void clusterPoints(const PointCloud& point_cloud, const KDTree& tree, float radi
     }
 }
 
-void detectSmallObjects(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, const std::vector<std::vector<size_t>>& clusters) {
+void detectSmallObjects(const std::vector<Point3D>& point_cloud, std::vector<GroundDetectionData>& data, const std::vector<std::vector<size_t>>& clusters) {
 
     for (const std::vector<size_t>& cluster : clusters) {
 
         size_t first_idx = cluster[0];
 
-        float min_x = point_cloud.points[first_idx].x;
-        float max_x = point_cloud.points[first_idx].x;
+        double min_x = point_cloud[first_idx].position.x();
+        double max_x = point_cloud[first_idx].position.x();
 
-        float min_y = point_cloud.points[first_idx].y;
-        float max_y = point_cloud.points[first_idx].y;
+        double min_y = point_cloud[first_idx].position.y();
+        double max_y = point_cloud[first_idx].position.y();
 
-        float min_z = point_cloud.points[first_idx].z;
-        float max_z = point_cloud.points[first_idx].z;
+        double min_z = point_cloud[first_idx].position.z();
+        double max_z = point_cloud[first_idx].position.z();
 
         for (size_t idx : cluster) {
 
-            float x = point_cloud.points[idx].x;
-            float y = point_cloud.points[idx].y;
-            float z = point_cloud.points[idx].z;
+            double x = point_cloud[idx].position.x();
+            double y = point_cloud[idx].position.y();
+            double z = point_cloud[idx].position.z();
 
             if (x < min_x) min_x = x;
             if (x > max_x) max_x = x;
@@ -129,11 +129,11 @@ void detectSmallObjects(const PointCloud& point_cloud, std::vector<GroundDetecti
             if (z > max_z) max_z = z;
         }
 
-        float size_x = max_x - min_x;
-        float size_y = max_y - min_y;
-        float size_z = max_z - min_z;
+        double size_x = max_x - min_x;
+        double size_y = max_y - min_y;
+        double size_z = max_z - min_z;
 
-        if (size_x < 14.0f && size_y < 14.0f && size_z < 4.0f) {
+        if (size_x < 14.0 && size_y < 14.0 && size_z < 4.0) {
             for (size_t idx : cluster) {
                 data[idx].isSmallObject = true;
             }
@@ -141,16 +141,16 @@ void detectSmallObjects(const PointCloud& point_cloud, std::vector<GroundDetecti
     }
 }
 
-void filterSmallObjects(PointCloud& point_cloud, const std::vector<GroundDetectionData>& data) {
+void filterSmallObjects(std::vector<Point3D>& point_cloud, const std::vector<GroundDetectionData>& data) {
 
     size_t num_kept = 0; // points are kept in place, in order
 
-    for (size_t i = 0; i < point_cloud.points.size(); i++) {
+    for (size_t i = 0; i < point_cloud.size(); i++) {
 
         if (!data[i].isSmallObject) {
-            point_cloud.points[num_kept++] = point_cloud.points[i];
+            point_cloud[num_kept++] = point_cloud[i];
         }
     }
 
-    point_cloud.points.resize(num_kept);
+    point_cloud.resize(num_kept);
 }
