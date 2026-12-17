@@ -144,7 +144,7 @@ int main(int argc, char** argv) {
     // Task A's KD-Tree is rebuilt in place for every scan so its buffers are reused
     PointCloud cloud;
     PointCloudAdaptor adaptor(cloud);
-    KDTree tree(3, adaptor, nanoflann::KDTreeSingleIndexAdaptorParams(10, nanoflann::KDTreeSingleIndexAdaptorFlags::SkipInitialBuildIndex));
+    KDTree tree(3, adaptor, kPerScanTreeParams);
     tree.vAcc_.reserve(kMaxScanPoints);
     SmallObjectRemovalBuffers smallObjectBuffers;
     std::string path;
