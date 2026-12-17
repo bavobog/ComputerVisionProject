@@ -22,6 +22,7 @@ const size_t kMaxScanPoints = 130000; // MapManager::addScan throws for a scan w
 const int kSamplesPerList = 100;
 const double kOutlierRadius = 0.20;
 const double kFirstStepRadius = 1.0; // about one city-speed step between two 10 Hz scans
+const float kClusterRadius = 0.75f; // m, small-object clustering; the paper (section II) uses 0.5
 
 void toPoints(const PointCloud& cloud, std::vector<Point3D>& points) {
     points.clear();
@@ -47,12 +48,18 @@ void savePoses(const std::string& path, const std::vector<Eigen::Isometry3d>& po
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc != 4) {
-        std::cerr << "usage: " << argv[0] << " <sequence dir> <frames> <output poses.txt>\n";
+    if (argc != 4 && argc != 5) {
+        std::cerr << "usage: " << argv[0] << " <sequence dir> <frames> <output poses.txt> [cluster radius m, default "
+                  << kClusterRadius << "]\n";
         return 2;
     }
     const std::string sequenceDir = argv[1];
     const int frames = std::atoi(argv[2]);
+    const float clusterRadius = argc == 5 ? std::strtof(argv[4], nullptr) : kClusterRadius;
+    if (!(clusterRadius > 0)) {
+        std::cerr << "cluster radius must be a positive number of meters, got " << argv[4] << "\n";
+        return 2;
+    }
 
     FeatureExtractor extractor(kSamplesPerList, kOutlierRadius, kMaxScanPoints);
     const ImlsMatcher matcher;
@@ -75,7 +82,7 @@ int main(int argc, char** argv) {
         path.assign(sequenceDir).append(name);
         kittiLoader(path, cloud);
         tree.buildIndex();
-        removeSmallObjects(cloud, tree, smallObjectBuffers);
+        removeSmallObjects(cloud, tree, clusterRadius, smallObjectBuffers);
         toPoints(cloud, scan);
         extractor.computeNormalsAndPlanarity(scan);
 

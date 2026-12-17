@@ -31,7 +31,8 @@ struct SmallObjectRemovalBuffers {
     Clusters clusters;
 };
 
-void removeSmallObjects(PointCloud& point_cloud, const KDTree& tree, SmallObjectRemovalBuffers& buffers);
-void clusterPoints(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, Clusters& clusters, const KDTree& tree);
+// cluster_radius: non-ground points closer than this to each other (in m) share a cluster
+void removeSmallObjects(PointCloud& point_cloud, const KDTree& tree, float cluster_radius, SmallObjectRemovalBuffers& buffers);
+void clusterPoints(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, Clusters& clusters, const KDTree& tree, float radius);
 void detectSmallObjects(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, const Clusters& clusters);
 void filterSmallObjects(PointCloud& point_cloud, const std::vector<GroundDetectionData>& data);

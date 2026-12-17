@@ -1,11 +1,11 @@
 #include "SmallObjectRemoval.h"
 #include <iostream>
 
-void removeSmallObjects(PointCloud& point_cloud, const KDTree& tree, SmallObjectRemovalBuffers& buffers) {
+void removeSmallObjects(PointCloud& point_cloud, const KDTree& tree, float cluster_radius, SmallObjectRemovalBuffers& buffers) {
     std::vector<GroundDetectionData>& data = buffers.data;
     data.assign(point_cloud.points.size(), GroundDetectionData()); // reuses the previous scan's memory
     detectGround(point_cloud, data, tree, buffers.ground);
-    clusterPoints(point_cloud, data, buffers.clusters, tree);
+    clusterPoints(point_cloud, data, buffers.clusters, tree, cluster_radius);
     detectSmallObjects(point_cloud, data, buffers.clusters);
     filterSmallObjects(point_cloud, data);
 }
@@ -52,10 +52,9 @@ struct ClusterLinker {
 // Clusters are the connected components of non-ground points closer than radius to each other,
 // found with a concurrent union-find over parallel radius searches. They come out in the order a
 // serial BFS from the lowest unvisited point finds them, each with its points in increasing order.
-void clusterPoints(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, Clusters& clusters, const KDTree& tree) {
+void clusterPoints(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, Clusters& clusters, const KDTree& tree, float radius) {
 
     const size_t n = point_cloud.points.size();
-    const float radius = 0.75; // Paper recommended 0.5
 
     if (clusters.parent.size() < n) {
         clusters.parent = std::vector<std::atomic<size_t>>(n); // atomics cannot be moved, so no resize
