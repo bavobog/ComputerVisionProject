@@ -4,7 +4,7 @@ void removeSmallObjects(PointCloud& point_cloud, const KDTree& tree, float clust
     std::vector<GroundDetectionData>& data = buffers.data;
     data.assign(point_cloud.points.size(), GroundDetectionData()); // reuses the previous scan's memory
     detectGround(point_cloud, data, tree, buffers.ground);
-    clusterPoints(point_cloud, data, buffers.clusters, tree, cluster_radius);
+    clusterPoints(point_cloud, tree, cluster_radius, buffers);
     detectSmallObjects(point_cloud, data, buffers.clusters);
     filterSmallObjects(point_cloud, data);
 }
@@ -51,15 +51,17 @@ struct ClusterLinker {
 // Clusters are the connected components of non-ground points closer than radius to each other,
 // found with a concurrent union-find over parallel radius searches. They come out in the order a
 // serial BFS from the lowest unvisited point finds them, each with its points in increasing order.
-void clusterPoints(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, Clusters& clusters, const KDTree& tree, float radius) {
+void clusterPoints(const PointCloud& point_cloud, const KDTree& tree, float radius, SmallObjectRemovalBuffers& buffers) {
+    const std::vector<GroundDetectionData>& data = buffers.data;
+    std::vector<std::atomic<size_t>>& parent = buffers.parent;
 
     const size_t n = point_cloud.points.size();
 
-    if (clusters.parent.size() < n) {
-        clusters.parent = std::vector<std::atomic<size_t>>(n); // atomics cannot be moved, so no resize
+    if (parent.size() < n) {
+        parent = std::vector<std::atomic<size_t>>(n); // atomics cannot be moved, so no resize
     }
     for (size_t i = 0; i < n; i++) {
-        clusters.parent[i].store(i, std::memory_order_relaxed);
+        parent[i].store(i, std::memory_order_relaxed);
     }
 
     #pragma omp parallel for schedule(dynamic, 256)
@@ -68,45 +70,37 @@ void clusterPoints(const PointCloud& point_cloud, std::vector<GroundDetectionDat
             continue;
         }
         const float query[3] = {point_cloud.points[i].x, point_cloud.points[i].y, point_cloud.points[i].z};
-        ClusterLinker linker{data, clusters.parent, i, radius*radius};
+        ClusterLinker linker{data, parent, i, radius*radius};
         tree.radiusSearchCustomCallback(query, linker, nanoflann::SearchParameters(0, false));
     }
 
-    // Number the clusters by their root, the smallest point, then lay their points out flat
-    std::vector<size_t>& cluster_of = clusters.cluster_of;
+    // Number the clusters by their root, the smallest point
+    std::vector<size_t>& cluster_of = buffers.cluster_of;
     cluster_of.resize(n);
     size_t num_clusters = 0;
     for (size_t i = 0; i < n; i++) {
         if (data[i].isGround) {
             continue;
         }
-        const size_t root = findRoot(clusters.parent, i);
+        const size_t root = findRoot(parent, i);
         cluster_of[i] = root == i ? num_clusters++ : cluster_of[root];
     }
 
-    std::vector<size_t>& offsets = clusters.offsets;
-    offsets.assign(num_clusters + 2, 0);
+    std::vector<std::vector<size_t>>& clusters = buffers.clusters;
+    for (std::vector<size_t>& cluster : clusters) {
+        cluster.clear(); // keeps its memory for the next scan
+    }
+    clusters.resize(num_clusters);
     for (size_t i = 0; i < n; i++) {
         if (!data[i].isGround) {
-            offsets[cluster_of[i] + 2]++;
+            clusters[cluster_of[i]].push_back(i);
         }
     }
-    for (size_t c = 2; c < offsets.size(); c++) {
-        offsets[c] += offsets[c - 1]; // offsets[c + 1] is where cluster c starts
-    }
-    clusters.points.resize(offsets.back());
-    for (size_t i = 0; i < n; i++) {
-        if (!data[i].isGround) {
-            clusters.points[offsets[cluster_of[i] + 1]++] = i; // offsets[c + 1] ends as where cluster c ends
-        }
-    }
-    offsets.pop_back();
 }
 
-void detectSmallObjects(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, const Clusters& clusters) {
+void detectSmallObjects(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, const std::vector<std::vector<size_t>>& clusters) {
 
-    for (size_t c = 0; c < clusters.size(); c++) {
-        Clusters::Range cluster = clusters[c];
+    for (const std::vector<size_t>& cluster : clusters) {
 
         size_t first_idx = cluster[0];
 
