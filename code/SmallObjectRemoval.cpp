@@ -1,5 +1,5 @@
 #include "SmallObjectRemoval.h"
-#include <queue>
+#include <atomic>
 #include <iostream>
 
 void removeSmallObjects(PointCloud& point_cloud, const KDTree& tree) {
@@ -11,50 +11,67 @@ void removeSmallObjects(PointCloud& point_cloud, const KDTree& tree) {
     filterSmallObjects(point_cloud, data);
 }
 
+// Root of x in the union-find forest, halving the path on the way. parent[x] <= x always holds,
+// so a root is the smallest index of its cluster.
+static size_t findRoot(std::vector<std::atomic<size_t>>& parent, size_t x) {
+    for (size_t p; (p = parent[x].load(std::memory_order_relaxed)) != x; x = p) {
+        parent[x].store(parent[p].load(std::memory_order_relaxed), std::memory_order_relaxed);
+    }
+    return x;
+}
+
+// Clusters are the connected components of non-ground points within `radius`, found with a
+// concurrent union-find. They come out in the order a serial BFS from the lowest unvisited
+// index finds them; only the order of points inside a cluster differs.
 void clusterPoints(const PointCloud& point_cloud, std::vector<GroundDetectionData>& data, std::vector<std::vector<size_t>>& clusters, const KDTree& tree) {
 
-    std::vector<bool> visited(point_cloud.points.size(), false);
+    const size_t n = point_cloud.points.size();
+    std::vector<std::atomic<size_t>> parent(n);
+    for (size_t i = 0; i < n; i++) {
+        parent[i].store(i, std::memory_order_relaxed);
+    }
     const float radius = 0.75; // Paper recommended 0.5
 
-    for (size_t i = 0; i < point_cloud.points.size(); i++) {
-        if (data[i].isGround || visited[i]) {
+    #pragma omp parallel
+    {
+        std::vector<nanoflann::ResultItem<size_t, float>> matches;
+
+        #pragma omp for schedule(dynamic, 256)
+        for (size_t i = 0; i < n; i++) {
+            if (data[i].isGround) {
+                continue;
+            }
+
+            const float query[3] = {point_cloud.points[i].x, point_cloud.points[i].y, point_cloud.points[i].z};
+            tree.radiusSearch(query, radius*radius, matches, nanoflann::SearchParameters(0, false));
+
+            for (const auto& match : matches) {
+                size_t a = i;
+                size_t b = match.first;
+                if (b <= a || data[b].isGround) {
+                    continue; // each pair once
+                }
+                // Link the larger root under the smaller; retry if another thread moved it first
+                while ((a = findRoot(parent, a)) != (b = findRoot(parent, b))) {
+                    if (a < b) std::swap(a, b);
+                    size_t expected = a;
+                    if (parent[a].compare_exchange_strong(expected, b)) break;
+                }
+            }
+        }
+    }
+
+    std::vector<size_t> slot(n); // cluster index of each root
+    for (size_t i = 0; i < n; i++) {
+        if (data[i].isGround) {
             continue;
         }
-
-        std::vector<size_t> cluster;
-
-        std::queue<size_t> point_queue;
-
-        point_queue.push(i);
-        visited[i] = true; 
-
-        while(!point_queue.empty()) {
-
-            float query[3]; // Coordinates of point
-            std::vector<nanoflann::ResultItem<size_t, float>> matches;
-
-            size_t current_idx = point_queue.front();
-            point_queue.pop();
-            cluster.push_back(current_idx);
-
-            query[0] = point_cloud.points[current_idx].x;
-            query[1] = point_cloud.points[current_idx].y;
-            query[2] = point_cloud.points[current_idx].z;
-            
-            tree.radiusSearch(query, radius*radius, matches, nanoflann::SearchParameters(0, false)); // BFS needs no distance order
-
-            for (size_t j = 0; j < matches.size(); j++) {
-
-                size_t idx = matches[j].first;
-                if(data[idx].isGround || visited[idx]) {
-                    continue;
-                }
-                
-                visited[idx] = true;
-                point_queue.push(idx);
-            }
-        } 
-        clusters.push_back(cluster);
+        const size_t root = findRoot(parent, i);
+        if (root == i) {
+            slot[i] = clusters.size();
+            clusters.emplace_back();
+        }
+        clusters[slot[root]].push_back(i);
     }
 }
 
