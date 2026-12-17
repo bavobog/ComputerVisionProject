@@ -21,7 +21,7 @@ struct ImlsConfig {
 
 struct SurfaceProjection {
     Eigen::Vector3d point;     // Projected point y = x - I(x) * n on the IMLS surface
-    Eigen::Vector3d normal;    // Unit surface normal n at the nearest valid map neighbor
+    Eigen::Vector3d normal;    // Unit surface normal n from the PCA of the map neighbors
     double distance = 0.0;     // Signed IMLS distance I(x) along normal
 };
 
@@ -49,13 +49,6 @@ public:
     std::optional<SurfaceProjection> projectPoint(
         const MapManager& map,
         const Eigen::Vector3d& query) const;
-
-    // Same, filling a caller-owned neighbor buffer so its capacity is reused across queries.
-    // MapManager::queryRadius still allocates its KD-Tree result list on every call.
-    std::optional<SurfaceProjection> projectPoint(
-        const MapManager& map,
-        const Eigen::Vector3d& query,
-        std::vector<Point3D>& neighbors_buf) const;
 
     // Solve one linearized 6-DoF point-to-plane ICP step.
     // Returns an incremental rigid transform dT such that dT * source aligns to (target, normal).

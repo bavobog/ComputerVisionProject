@@ -78,27 +78,6 @@ void testImlsProjection() {
     }
     CHECK(!matcher.projectPoint(flat_map, Eigen::Vector3d(0.0, 0.0, 1.0)).has_value());
 
-    // 1c. Unoriented (checkerboard-flipped) normals must still project identically.
-    std::vector<Point3D> flipped_plane = plane;
-    for (size_t i = 0; i < flipped_plane.size(); ++i) {
-        if ((i % 2) == 0) flipped_plane[i].normal = -flipped_plane[i].normal;
-    }
-    MapManager flipped_map(10);
-    flipped_map.addScan(flipped_plane);
-
-    auto flipped_proj = matcher.projectPoint(flipped_map, Eigen::Vector3d(0.31, 0.22, 0.04));
-    CHECK(flipped_proj.has_value());
-    if (flipped_proj) {
-        CHECK((flipped_proj->point - Eigen::Vector3d(0.31, 0.22, 0.0)).norm() < 1e-6);
-    }
-
-    // 1d. Degenerate (zero) normals return nullopt.
-    std::vector<Point3D> zero_normals = plane;
-    for (Point3D& pt : zero_normals) pt.normal = Eigen::Vector3d::Zero();
-    MapManager zero_map(10);
-    zero_map.addScan(zero_normals);
-    CHECK(!matcher.projectPoint(zero_map, Eigen::Vector3d(0.0, 0.0, 0.01)).has_value());
-
     // 1e. Curved surface: Fibonacci sphere of radius 5 m.
     std::vector<Point3D> sphere;
     constexpr int kN = 40000;

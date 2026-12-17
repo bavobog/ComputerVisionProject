@@ -73,18 +73,5 @@ void MapManager::queryRadius(const Eigen::Vector3d& query_pt, double r,
                               std::vector<Point3D>& out_neighbors) const
 {
     out_neighbors.clear();
-    if (isEmpty()) return;
-
-    std::vector<nanoflann::ResultItem<size_t, double>> indices_dists;
-
-    nanoflann::SearchParameters params;
-    params.sorted = false;
-
-    const double radius_sq = r * r;
-    kd_tree_->radiusSearch(query_pt.data(), radius_sq, indices_dists, params);
-
-    out_neighbors.reserve(indices_dists.size());
-    for (const auto& item : indices_dists) {
-        out_neighbors.push_back(adaptor_->point(item.first));
-    }
+    forEachInRadius(query_pt, r, [&out_neighbors](const Point3D& p) { out_neighbors.push_back(p); });
 }
