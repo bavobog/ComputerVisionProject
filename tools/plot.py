@@ -49,16 +49,25 @@ def merge(points, labels, voxel):
     return points[keep], labels[keep]
 
 
+VERTICAL_ANGLE_CORRECTION = np.radians(0.22)  # the paper's KITTI calibration, as in code/main.cpp
+
+
 def aggregate(sequence_dir, poses, frames, voxel, max_range):
     """World points of the given frames, one per voxel, and the frame each point came from.
 
+    Each scan is first raised by VERTICAL_ANGLE_CORRECTION as seen from the sensor, as slam does
+    before estimating, so the points sit where the poses were fitted to them.
     The map is re-merged whenever it grows past a few million points, so memory follows the
     size of the mapped area rather than the number of scans.
     """
+    c, s = np.cos(VERTICAL_ANGLE_CORRECTION), np.sin(VERTICAL_ANGLE_CORRECTION)
     points, labels, size = [], [], 0
     for frame in frames:
         scan = np.fromfile(os.path.join(sequence_dir, "velodyne", f"{frame:06d}.bin"), np.float32)
         scan = scan.reshape(-1, 4)[:, :3]
+        r, z = np.hypot(scan[:, 0], scan[:, 1]), scan[:, 2]
+        k = np.divide(r * c - z * s, r, out=np.ones_like(r), where=r > 0)
+        scan = np.column_stack([scan[:, :2] * k[:, None], np.where(r > 0, r * s + z * c, z)])
         scan = scan[np.linalg.norm(scan[:, :2], axis=1) < max_range]
         world = (scan @ poses[frame, :3, :3].T + poses[frame, :3, 3]).astype(np.float32)
         world = world[voxel_first(world, voxel)]
