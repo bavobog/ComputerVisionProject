@@ -14,3 +14,12 @@ bin/
 
 # Tool output (plots, dumps)
 out/
+
+# LaTeX build output (report/main.pdf stays tracked)
+report/*.aux
+report/*.log
+report/*.out
+report/*.synctex.gz
+
+# Agent worktrees and local agent state
+.claude/
