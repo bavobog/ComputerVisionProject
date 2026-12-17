@@ -29,3 +29,6 @@ report/*.synctex.gz
 data/*
 !data/README-data.txt
 results/
+
+# Submission zip made by tools/package.sh
+dist/
