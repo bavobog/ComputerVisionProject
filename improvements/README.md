@@ -10,9 +10,10 @@ was cross-validated by recording day.
 
 | Improvement | Based on | Mean t_err | Pooled t_err | Pooled rotation | vs main (pooled t / r) | CV |
 |---|---|---|---|---|---|---|
+| [combined](combined/) | elevation + yaw-bias + loop-closure + zero-crab (crab-whole) | 0.441 | 0.485 | 0.0012 | -22.1 % / -41.4 % | elevation and rate held out by day; cutoff and `--whole` saw ground-truth scores (causal crab: 0.448 / 0.488) |
 | [crab-whole](crab-whole/) | yaw-bias | 0.441 | 0.485 | 0.0012 | -22.1 % / -41.4 % | as yaw-bias; the crab is not fitted, but `--whole` was chosen after ground-truth scores |
 | [yaw-bias](yaw-bias/) | combined | 0.448 | 0.488 | 0.0012 | -21.6 % / -41.4 % | rate held out by day; the 1.5 m/frame cutoff saw a ground-truth score and is not cross-validated |
-| [combined](combined/) | elevation + loop-closure + zero-crab | 0.467 | 0.499 | 0.0013 | -19.8 % / -39.0 % | yes (only the elevation is fitted, by day) |
+| combined, round 1 (06a8f83) | elevation + loop-closure + zero-crab | 0.467 | 0.499 | 0.0013 | -19.8 % / -39.0 % | elevation by day; one loop gate saw a ground-truth score |
 | [elevation](elevation/) | main | 0.538 | 0.582 | 0.0018 | -6.5 % / -12.7 % | yes (by day) |
 | [loop-closure](loop-closure/) | elevation | 0.556 | 0.587 | 0.0013 | -5.6 % / -38.8 % | none fitted; one gate change saw a ground-truth score (see its README) |
 | [zero-crab](zero-crab/) | elevation | 0.524 | 0.611 | 0.0018 | -1.8 % / -12.7 % | no parameter fitted on ground truth |
