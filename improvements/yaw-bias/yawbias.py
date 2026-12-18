@@ -7,7 +7,7 @@ slam's heading drifts by a steady rate per metre travelled (about -1 mdeg/m on K
 rate from loop closures on other recordings. This tool turns every step whose length l is below the maximum by
 -rate * l about the vertical axis of its end pose, so the output heading no longer drifts. Positions follow the
 corrected headings. Steps longer than the maximum are left as they are, because the loops that measured the rate
-have no steps that fast.
+have almost no steps that fast. Steps under 0.3 m are turned too, though calibrate.py does not measure on them.
 
 Poses are KITTI rows (3x4, row-major) in the Velodyne frame, as slam writes them.
 """

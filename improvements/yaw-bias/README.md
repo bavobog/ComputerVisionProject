@@ -1,43 +1,44 @@
 # Yaw bias: remove the heading drift that loops measure
 
-Based on: [combined](../combined/) (elevation, loop closure, zero crab). Two pose-file tools, `calibrate.py` and
-`yawbias.py`. Nothing in `code/` changes. The step runs between slam and loop closure.
+Based on: combined as round 1 left it (06a8f83: elevation, loop closure, zero crab). Two pose-file tools,
+`calibrate.py` and `yawbias.py`. Nothing in `code/` changes. The step runs between slam and loop closure.
+
+Terms: the *crab* is the constant angle between slam's straight steps and the Velodyne x axis (see
+[zero-crab](../zero-crab/)). *Round 1* is the first set of improvements: elevation, loop-closure, zero-crab and
+their combined stack.
 
 ## Idea
 
 slam's heading drifts by a steady rate per metre: about -1 mdeg/m on city streets. Loop closure removes that drift
-only where the car comes back. Sequences 01, 03, 04 and 10 have no loop, and on 10 the drift stays (combined 0.905 %,
-worse than main). The loops of the other recordings measure the rate without ground truth. This step removes that
-measured rate from every sequence, loops or not.
+only where the car comes back. Sequences 01, 03, 04 and 10 have no loop. On 10 the drift stays, and round 1 left 10
+worse than main (0.905 % against 0.774 %). The loops of the other recording days measure the rate without ground
+truth. This step removes that measured rate from every sequence, loops or not.
 
-## What causes the drift
+## What we could and could not establish about the cause
 
-Screening runs on the round-1 slices (frames 0-999 of 00, 02, 05, 07, 08 and all of 04). Crab angles and residuals
-use no ground truth; heading drift on straights is measured against it.
+The cause is not identified. The probes below ran on the round-1 screening slices (frames 0-999 of 00, 02, 05, 07,
+08 and all of 04). They used temporary hooks in `code/main.cpp` that are not part of this PR, so they cannot be
+rerun from this branch. Crab angles and matcher residuals use no ground truth. Heading drift on straights is
+measured against ground truth.
 
-- **A static distortion, not the map's history.** The crab angle of slam's straight steps is +0.27° to +0.32° at
-  every speed from 0.3 to 3 m per frame. Played backwards, slam keeps the physical sign of its crab, its heading
-  drift and its pitch drift on all six screening slices. A bias that comes from the map lying behind the car would
-  flip when the scans play backwards. A bias that comes from a distortion fixed in the sensor frame is linear in the
-  body displacement and keeps its physical sign. That is the elevation story again (`Drift.Elevation`).
-- **It acts through the wall points.** An extra tangential offset of the upper laser block (the beams that hit walls)
-  moves the crab and the drift. The same offset on the lower block (ground) moves nothing. `Drift.Offset` proves the
-  sign: a tangential offset `δ` makes every point beside the path seem to slide sideways against `δ` when the car
-  moves forward, so the matcher reports a crab with the sign of `δ`.
-- **It is not a tangential offset of the data.** Offsets of -3 to -14 cm lower the crab and the drift, but the
-  matcher's rms point-to-plane residual rises at every step (00: 21.45 to 22.81 mm), the drift crosses zero near -6 cm and the crab
-  near -14 cm. A real offset would lower the residual and zero both at one value. A range offset of ±3 cm, a map
-  without small objects, and 300 instead of 100 samples per list do not touch it either.
-- **Pairwise checks cannot see it, loops can.** A bias linear in the displacement is the same on every
-  forward and backward pair of scans, so no scan-to-scan consistency test exposes it. A closed loop does.
-  `Drift.BiasTransfer`: if every step carries `b` per metre, a loop measures `b` exactly, and removing it from another
-  drive with the same bias gives its true steps.
-- **The correction belongs on the output.** Turning each matched pose inside slam by the same rate barely changes
-  the drift (heading drift on straights, against ground truth, 00 -0.94 to -0.86 mdeg/m; 02, 04, 05, 07, 08 move by 0.06-0.11). The matcher aligns each scan to its map, so it
-  pulls the pose back. `Drift.Compensation`, in the map-age model of `Drift.MapAge`: a correction `c` inside the loop
-  changes the drift rate by `c / ā`, where `ā` is the map's mean age. To cancel the drift there it would need the
-  matcher's own bias, about `ā` times the observed rate. On the output poses the observed rate is enough
-  (`output_exact`). The probe above puts `ā` at 9-16 scans.
+- **The crab does not depend on speed.** On the slices, the crab of slam's straight steps is +0.27° to +0.32° in every
+  speed bin from 0.3 to 3 m per frame. On the full poses, `analysis/speed2.py` gives +0.25° to +0.32°.
+- **Played backwards, slam keeps the physical sign** of its crab, heading drift and pitch drift on all six slices.
+  A bias that comes from the map behind the car would flip. A bias from a distortion fixed in the sensor frame keeps
+  its sign. To first order in the step length it is proportional to the step, as in `Drift.Elevation`.
+- **An extra tangential offset of the upper laser block moves the crab and the drift.** The upper block is the beams
+  above -8.65°, which mostly hit walls. The same offset on the lower block, which mostly hits the ground, moves
+  neither. `Drift.Offset` proves only the sign of the crab that such an offset causes. It says nothing about heading
+  drift.
+- **The data does not have such an offset.** Offsets of -3 to -14 cm lower the crab and the drift. But the matcher's
+  rms point-to-plane residual rises at every step (00: 21.45 to 22.81 mm). The drift crosses zero near -6 cm and the
+  crab near -14 cm. A real offset would lower the residual and zero both at one value. A range offset of ±3 cm, a map
+  without small objects, and 300 instead of 100 samples per list do not change the drift either.
+- **A correction inside slam does not work.** Turning each matched pose inside slam by the same rate barely changes
+  the drift on straights (00: -0.94 to -0.86 mdeg/m; 02, 04, 05, 07, 08 move by 0.06-0.11). The matcher aligns each
+  scan to its map of the last 100 scans, so it pulls the pose back. `Drift.Compensation` models the map as a weighted
+  average of past poses (`Drift.MapAge`) with mean age `ā`. In that model a correction `c` inside the loop changes the
+  drift rate by only `c / ā`. The probe puts `ā` at 9-16 scans. On the output poses the observed rate is enough.
 
 ## Lean (`improvements/lean`, `nix develop . --command lake build`, no `sorry`, standard axioms only)
 
@@ -45,18 +46,20 @@ use no ground truth; heading drift on straights is measured against it.
   `δ > 0`, a forward step `D > 0` shifts every point beside the path sideways by `δ (c(x − D) − c(x)) < 0`
   (`c` = cosine of the azimuth), so a sideways least-squares fit on walls along the road is negative.
   `radial_forward_shift_neg`: a range offset makes the step longer or shorter in the same way.
-- `Drift.BiasTransfer.rate_exact`, `transfer_exact`, `transfer_error`: the loop's rate `Σ u / Σ l` equals `b`; the
-  corrected steps of another drive are exact; with a different rate `b'` the heading error is `(b' − b) L'`.
+- `Drift.BiasTransfer.rate_exact`, `transfer_exact`, `transfer_error`: if every step of the loop carries a heading
+  error `b` per metre and the loop's true turns cancel, the loop's rate `Σ u / Σ l` equals `b`. If another drive has
+  the same `b`, removing it gives that drive's true steps. With a different rate `b'` the heading error is
+  `(b' − b) L'`. Whether two drives share `b` is a question for the data, see below.
 - `Drift.Compensation.inloop_rate`, `inloop_observed`, `inloop_cancels_iff`, `output_exact`: inside the loop the rate
   becomes `(β + c) / ā`, removing the observed rate there leaves `r (1 − 1/ā)`, and only `c = −β` cancels it.
 
-Assumptions: planar motion, one scalar heading per step, a bias exactly proportional to step length, the map-age
-model's fixed weights.
+These are identities under their models. Assumptions: planar motion, one scalar heading per step, a bias exactly
+proportional to step length, and fixed map weights.
 
 ## How the rate is measured (no ground truth, cross-validated by recording day)
 
-`calibrate.py` compares slam's poses with the loop-closed poses of the elevation run on the seven sequences with loops.
-For steps from 0.3 to 1.5 m, it sums the heading turn that the pose graph added and divides by their length:
+`calibrate.py` compares slam's poses with the loop-closed poses of the elevation run on the seven sequences with
+loops. For steps from 0.3 to 1.5 m, it sums the heading turn that the pose graph added and divides by their length:
 
 | Day | Loop sequences | Rate (mdeg/m) | Metres |
 |---|---|---|---|
@@ -64,20 +67,27 @@ For steps from 0.3 to 1.5 m, it sums the heading turn that the pose graph added 
 | C (2011-09-30) | 05, 06, 07, 08, 09 | -0.967 | 8879 |
 
 Each sequence uses the rate of the other days only (`rates.txt`): -0.967 for 00-02, -0.983 for 04-10, -0.975 for
-03. The two days agree to 0.016 mdeg/m, so the held-out rates are the rates. Steps above 1.5 m per frame keep their
-heading because no loop has steps that fast. Disclosure: this cutoff was chosen for that reason, but the version
-without a cutoff was also scored against ground truth before the choice was final. It ruins 01, a highway
-(0.527 % to 0.793 %).
+03. The two day totals agree to 0.016 mdeg/m. The sequences vary much more: 00 -0.999, 02 -0.971, 05 -1.225,
+06 -0.282, 07 -1.078, 08 -0.993, 09 -1.029. So a rate from other days is a prior for a drive, not its exact rate.
+06 loses 2.7 % against round 1. The denominator is all metres of a sequence, not only the metres inside its loops,
+so a sequence whose loops cover part of its path reads low. That may explain 06. Day B (03) has no loop, so its own
+rate is never measured.
+
+The step-length cutoff of 1.5 m per frame is a choice that saw ground truth, and it is not cross-validated. The
+reason for it: the loop steps are almost all shorter (at most 3 % of the metres of 02, 06 and 09 are above 1.5 m,
+up to 1.57 m). The version without a cutoff was scored against ground truth before the choice was final, and it
+ruins 01, a highway (0.527 % to 0.793 %). With the cutoff, 01 is almost uncorrected (93 % of its metres are above
+1.5 m), and 41 % of 04's metres are.
 
 ## Departure from the paper
 
 The paper is odometry only. This adds a correction of the output headings, measured from the loops of other
 recordings. slam itself is unchanged.
 
-## Results (full 00-10, `tools/evaluate.py`, cross-validated)
+## Results (full 00-10, `tools/evaluate.py`)
 
 The stack: slam with elevation 0.18° (its full run in [elevation](../elevation/)), then `yawbias.py`, then
-`loopclose`, then `zerocrab.py`.
+`loopclose`, then `zerocrab.py`. The rate is cross-validated by day; the cutoff is not (see above).
 
 | Sequence | Paper | main (9eb89af) | combined (round 1) | + yaw bias | vs main | vs combined | r_err main | r_err combined | r_err + yaw bias |
 |---|---|---|---|---|---|---|---|---|---|
@@ -96,28 +106,42 @@ The stack: slam with elevation 0.18° (its full run in [elevation](../elevation/
 | All segments (pooled) | 0.55 | 0.622 | 0.499 | 0.488 | -21.6 % | -2.2 % | | | |
 | Rotation, pooled (deg/m) | 0.0015 | 0.0021 | 0.00128 | 0.00123 | -41.4 % | -4.0 % | | | |
 
-t_err in %, r_err in deg/m. Every sequence is now better than main: 10, which round 1 left worse than main, goes from
-0.905 % to 0.707 %. Rotation falls most where there is no loop: 03 0.00305 to 0.00219, 10 0.00207 to 0.00155. 04
-gains in translation and loses in rotation: its highway drift is near zero, so removing the city rate over-turns it.
-Before the crab removal, the yaw-bias step alone puts 10 at 0.497 %. The crab removal then raises 10 to 0.707 % because
-10's ground truth itself heads 0.24° off the Velodyne x axis on straights, so the premise of zero crab fails there.
+t_err in %, r_err in deg/m. Every sequence is better than main. Against round 1, the rotation gain is broad: it
+falls most where there is no loop (03 0.00305 to 0.00219, 10 0.00207 to 0.00155). 04's rotation rises (0.00057 to
+0.00090): its highway drift is near zero, so the city rate over-turns it.
 
-Stages (mean / pooled / rotation): yaw bias alone 0.568 / 0.602 / 0.00140; + loop closure 0.555 / 0.588 / 0.00123;
-+ zero crab 0.448 / 0.488 / 0.00123. Loop closure accepts the same loops as before, plus one more in 09 (4 of 4).
+The translation gain is narrow. It comes from 10: the mean of the other ten moves from 0.423 % to 0.422 %. Six
+sequences lose a little against round 1 (01, 03, 05, 06, 07, 08) and five gain. On 10, the yaw-bias step puts it at
+0.497 % before the crab removal, and the crab removal raises it to 0.707 %: 10's ground truth itself heads 0.24° off
+the Velodyne x axis on straights, so the premise of zero crab fails there.
+
+Stages (mean / pooled / rotation): elevation alone 0.538 / 0.582 / 0.00183; + yaw bias 0.568 / 0.602 / 0.00140;
++ loop closure 0.555 / 0.588 / 0.00123; + zero crab 0.448 / 0.488 / 0.00123. On its own, the yaw bias makes
+translation worse (00, 03, 04, 06, 07, 09 lose) while rotation improves. The heading drift and the crab partly cancel
+on long segments, so removing one without the other costs translation.
+
+Loop closure on the corrected poses accepts 78 of 81 candidates on 00 (round 1: 78 of 79), 40 of 54 on 02 (42 of
+56), 34 of 34 on 08 (35 of 35), and 4 of 4 on 09 (3 of 4); 05, 06 and 07 are unchanged. Its acceptance gates were
+changed once after a ground-truth score in round 1 (see [loop-closure](../loop-closure/)), so the loops that measure
+the rate inherit that disclosure.
 
 Cost: `yawbias.py` takes under 1 s per sequence; `calibrate.py` under 10 s for all seven loop sequences. slam is not
 rerun.
 
 ## What limits the rest (diagnostic, uses ground truth)
 
-The ground truth is not consistent at the 0.1-0.7° level. On straights, the direction of ground truth's own steps,
-in its own Velodyne frame, wanders by 0.19° (00) to 0.39° (08) between 200-frame chunks; slam's wanders by 0.07-0.10°.
-After removing a smooth trend, ground truth's path direction disagrees with slam's by 0.10-0.73° rms per 50 frames,
-its heading only by 0.01-0.28°: the positions wander. A trajectory that keeps ground truth's orientation and step
-lengths and moves the way a car does (a constant mounting offset, plus the sideslip of a sensor 0.86 m ahead of the
-rear axle, all fitted to ground truth) still scores mean 0.310 % and pooled 0.387 % (08 0.639 %, 02 0.435 %). slam's
-own steps already follow that model: fitted to slam's poses, the sensor sits 0.86 m ahead of the axle too, and
-projecting slam's steps onto the model gains nothing (pooled 0.485 % to 0.492 %).
+Ground truth is not consistent at the 0.1-0.7° level. On straights, the direction of ground truth's own steps, in
+its own Velodyne frame, wanders by 0.19° (00) to 0.39° (08) between 200-frame chunks; slam's wanders by 0.07-0.10°
+(`analysis/angles2.py`). After removing a smooth trend, ground truth's path direction disagrees with slam's by
+0.10-0.73° rms per 50 frames, its heading only by 0.01-0.28° (`analysis/whichgt.py`): the positions wander more than
+the headings.
+
+`analysis/floor2.py` builds a reference trajectory from ground truth: its orientation and step lengths, a constant
+mounting angle, and the sideslip of a sensor `L` metres ahead of the rear axle. The angle and `L` are fitted to
+ground truth per sequence (`L` is +0.78 to +0.94 m on the city sequences, +0.61 m on 01 and -1.77 m on 04, both highways). It scores mean 0.310 % and pooled
+0.387 % (08 0.639 %, 02 0.435 %). This is a reference, not a bound: it shows that one simple car model on top of
+ground truth's own orientation does not get below 0.39 %. It cannot tell whether ground truth's positions are
+inconsistent or the model is too simple, and it does not prove that no method can score lower.
 
 ## Reproduce
 
@@ -136,6 +160,6 @@ done
 `rates.txt` here is the output of the first line. `poses/` holds the final poses of the table.
 
 `analysis/` reruns the diagnostics (all but `speed2.py` read ground truth; set `KITTI=<data dir>` if the data is
-elsewhere): `speed2.py '<poses dir>/{seq}.txt'` (crab per speed bin), `angles2.py '<poses dir>/{seq}.txt'` (step
-direction per 200-frame chunk, slam and ground truth), `whichgt.py '<poses dir>/{seq}.txt'` (heading against path
-direction) and `floor2.py` (the 0.387 % floor).
+elsewhere; `floor2.py` also reads the calibration through `kitti-results/9eb89af`): `speed2.py '<poses dir>/{seq}.txt'`
+(crab per speed bin), `angles2.py '<poses dir>/{seq}.txt'` (step direction per 200-frame chunk, slam and ground
+truth), `whichgt.py '<poses dir>/{seq}.txt'` (heading against path direction) and `floor2.py` (the 0.387 % reference).
