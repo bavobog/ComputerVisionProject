@@ -38,7 +38,8 @@ measured against ground truth.
   the drift on straights (00: -0.94 to -0.86 mdeg/m; 02, 04, 05, 07, 08 move by 0.06-0.11). The matcher aligns each
   scan to its map of the last 100 scans, so it pulls the pose back. `Drift.Compensation` models the map as a weighted
   average of past poses (`Drift.MapAge`) with mean age `ā`. In that model a correction `c` inside the loop changes the
-  drift rate by only `c / ā`. The probe puts `ā` at 9-16 scans. On the output poses the observed rate is enough.
+  drift rate by only `c / ā`. The probe puts `ā` at 9-16 scans. On the output poses the observed rate is enough. This choice, output poses over
+  inside slam, was made from that ground-truth-scored screen; `Drift.Compensation` explains it afterwards.
 
 ## Lean (`improvements/lean`, `nix develop . --command lake build`, no `sorry`, standard axioms only)
 
