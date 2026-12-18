@@ -7,7 +7,7 @@ Based on: [yaw-bias](../yaw-bias/). `zerocrab.py --whole` (a new option in [zero
 
 `zerocrab.py` removes slam's crab, the constant angle between its straight steps and the Velodyne x axis. By
 default it is causal: each step uses the mean heading of the straight steps seen so far. On a sequence with few
-straight steps that running mean swings. 03 has 81 m of straight steps; its running crab is +0.13° at 10 % of the
+straight steps that running mean swings. 03 has 80 m of straight steps; its running crab is +0.13° at 10 % of the
 sequence, -0.04° at half and +0.26° at the end, while every other sequence settles between +0.23° and +0.34°.
 `--whole` uses one value per sequence, the mean over all its straight steps. Loop closure already uses the whole
 sequence, so causality buys nothing in this stack.
@@ -16,14 +16,14 @@ sequence, so causality buys nothing in this stack.
 
 `Drift.Crab.derotate_recovers` (Lean, round 1): a constant crab is removed exactly by de-rotating every step by the
 crab angle. The crab is constant along a sequence (slam's straight-step heading per 200-frame chunk varies by
-0.01-0.10°, `../yaw-bias/analysis/angles2.py`), so one value per sequence is the right model, and a mean over more
-steps is a steadier estimate of it.
+0.01-0.10°, `../yaw-bias/analysis/angles2.py`), so one value per sequence fits the data, and a mean over more steps
+is a steadier estimate of it.
 
 ## Departure from the paper
 
 None beyond zero-crab's: it changes only the translation of the output poses.
 
-## Results (full 00-10, `tools/evaluate.py`, cross-validated as yaw-bias)
+## Results (full 00-10, `tools/evaluate.py`)
 
 The stack: elevation, `yawbias.py`, `loopclose`, `zerocrab.py --whole`.
 
@@ -46,7 +46,11 @@ The stack: elevation, `yawbias.py`, `loopclose`, `zerocrab.py --whole`.
 
 t_err in %, r_err in deg/m (unchanged: the crab removal touches only translations). The gain is 03 (-10.1 %).
 10 loses 3.0 %: its own ground truth heads 0.24° off the x axis on straights, so any crab removal costs it there.
-A crab of one value per recording day, from the other days, does worse (mean 0.455 %, pooled 0.489 %).
+Ground truth saw this choice. The whole-sequence option and a crab of one value per recording day, taken from the
+other days (mean 0.455 %, pooled 0.489 %), were both scored against ground truth, and `--whole` was kept because it
+scored best. The gain rests mostly on 03 (03 alone moves the mean by 0.006 of the 0.007), and 03's crab comes from
+only 80 m of straight steps. Treat the change as a small, ground-truth-selected improvement, not a cross-validated
+one. The causal stack ([yaw-bias](../yaw-bias/), 0.448 / 0.488) is the number that did not see this choice.
 
 Cost: under 1 s per sequence. The default, causal mode is unchanged (the yaw-bias poses reproduce byte for byte).
 

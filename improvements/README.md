@@ -10,7 +10,7 @@ was cross-validated by recording day.
 
 | Improvement | Based on | Mean t_err | Pooled t_err | Pooled rotation | vs main (pooled t / r) | CV |
 |---|---|---|---|---|---|---|
-| [crab-whole](crab-whole/) | yaw-bias | 0.441 | 0.485 | 0.0012 | -22.1 % / -41.4 % | yes (as yaw-bias; the crab itself is not fitted) |
+| [crab-whole](crab-whole/) | yaw-bias | 0.441 | 0.485 | 0.0012 | -22.1 % / -41.4 % | as yaw-bias; the crab is not fitted, but `--whole` was chosen after ground-truth scores |
 | [yaw-bias](yaw-bias/) | combined | 0.448 | 0.488 | 0.0012 | -21.6 % / -41.4 % | rate held out by day; the 1.5 m/frame cutoff saw a ground-truth score and is not cross-validated |
 | [combined](combined/) | elevation + loop-closure + zero-crab | 0.467 | 0.499 | 0.0013 | -19.8 % / -39.0 % | yes (only the elevation is fitted, by day) |
 | [elevation](elevation/) | main | 0.538 | 0.582 | 0.0018 | -6.5 % / -12.7 % | yes (by day) |
