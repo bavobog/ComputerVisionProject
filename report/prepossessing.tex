@@ -1,2 +1,22 @@
 \subsection{Prepossessing}
 \label{sec:preprossessing}
+
+This section will explain the preprossesing of the data before it is passed to the main algorithm. 
+
+
+Because we are working exclusively with KITTY-scans, which are de-skewed using external odometry, no compensation for Egomotion~\footnote{its egomotion, defined as the movement of the vehicle during the acquisition time of a scan} was necessary. The KITTY-scans are treated as rigid and instantaneous point clouds on which the rest of our preprossesing will be executed. This is analogous to the paper, which also omitted the de-skewing when using KITTY data.
+
+// subsections about ground removal/ dynamic object removal 
+
+
+\subsubsection{Normals and planarity}
+After the !previous steps!, we compute the surface normals and a local planarity score for each remaining point using \texttt{computeNormalsAndPlanarity} in \texttt{FeatureExtractor.cpp}. 
+We start by building a k-d tree over the filtered scan to efficiently query each point's $k$ (default $10$) nearest neighbors. For each point, we compute the neighborhood centroid and perform PCA\footnote{Principal component analysis} by constructing the covariance matrix and computing its eigendecomposition. The eigenvectors of this matrix represent the principal axes of the neighborhood, and each eigenvalue represents the variance along that axis. We select the eigenvector corresponding to the smallest eigenvalue as the surface normal.
+
+Because PCA leaves the sign of this vector ambiguous, and the signed observability lists require all normals to face toward the sensor origin, the sign is flipped whenever it is needed. 
+We then compute the planarity scalar using the formula:
+\[
+a_{2D} = \frac{\sigma_2 - \sigma_3}{\sigma_1}
+\]
+where $\sigma_i = \sqrt{\lambda_i}$ and $\lambda_i$ are the PCA eigenvalues.
+

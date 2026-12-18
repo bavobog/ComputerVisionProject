@@ -1,2 +1,35 @@
 \subsection{Algorithm}
 \label{sec:Algorithm}
+
+\subsubsection{Observability-based sampling}
+
+We select a small subset of points from the scan using \texttt{selectObservabilitySamples} in \texttt{FeatureExtractor.cpp}. 
+
+We begin by calculating the nine observability scores for each point $x_i$ in the point cloud $S_k$ using the formulas:
+\begin{itemize}
+	\item $a_{2D}^{2}(x_i \times \vec{n}_i) \cdot X_v$
+	\item $-a_{2D}^{2}(x_i \times \vec{n}_i) \cdot X_v$
+	\item $a_{2D}^{2}(x_i \times \vec{n}_i) \cdot Y_v$
+	\item $-a_{2D}^{2}(x_i \times \vec{n}_i) \cdot Y_v$
+	\item $a_{2D}^{2}(x_i \times \vec{n}_i) \cdot Z_v$
+	\item $-a_{2D}^{2}(x_i \times \vec{n}_i) \cdot Z_v$
+	\item $a_{2D}^{2}|\vec{n}_i \cdot X_v|$
+	\item $a_{2D}^{2}|\vec{n}_i \cdot Y_v|$
+	\item $a_{2D}^{2}|\vec{n}_i \cdot Z_v|$
+\end{itemize}
+The first six formulas represent the contribution of the point $x_i$ to the observability of the roll, pitch, and yaw of the sensor. The last three represent the contribution of the point to the observability of the unknown translations.
+
+We also filter outliers by checking if points fall within a certain radius $r_{\max} = 0.20m$ ($1.0m$ for the first step) when projecting the scan onto the current model map using the predicted position of the sensor.
+
+All remaining points are then ranked by their observability scores, and the $s = 100$ best-scoring points for each of the 9 metrics are returned. This yields a maximum of $9*s$ samples because points can be top-scorers for multiple metrics.
+
+
+
+\subsubsection{Sliding-window map}
+The model point cloud $P_k$ stores the last $n = 100$ scans in the world frame using \texttt{MapManager}.
+
+To store a new scan $S_i$, we loop over all of its points and insert each one into a spatial hash map that groups points into cubic voxel cells of side length $0.2 m$. For each inserted point, the key of the cell it landed in is appended to a keys vector, which is pushed to the back of a FIFO queue representing the sliding window. Thus, a scan in the queue is represented by the list of voxel cell keys corresponding to its points.
+
+Scans are added until the window is full, after which inserting a new scan triggers the eviction of the oldest stored scan. Upon eviction, we iterate over all cell keys recorded for this, oldest scan and evict the oldest point from each referenced cell. Each cell stores its points in a vector alongside an index pointing to the first live (non-evicted) point. Evicting a point simply increments this index, once all points in a cell are evicted, the cell is removed from the hash map, and once a significant portion of a cell's points are evicted, the vector is compacted to retain only live points.
+
+The \texttt{MapManager} also supports radius queries, such as checking whether a point $x_i$ has any neighbors within $r = 0.2 m$ (used by the outlier filter in observability-based sampling). To find candidate neighbors, the query coordinates $(x, y, z)$ are expanded by $\pm r$ to form a cubic search window. Every non-empty cell overlapping this window is visited, and its live points are checked against the query point; \texttt{hasCloseNeighbor} returns \texttt{true} as soon as a point within distance $r$ is found, and \texttt{false} otherwise.
