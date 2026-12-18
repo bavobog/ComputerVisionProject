@@ -1,0 +1,15 @@
+# Improvements over the paper reproduction
+
+main stays the faithful reproduction of the paper. Each folder here holds one change on top of it: a README with
+the idea, the Lean statements it rests on, the departure from the paper and a full 00-10 run scored with
+`tools/evaluate.py`; a patch or code; and the poses of that run. `lean/` is the Lean 4 + Mathlib project with the
+proofs (`nix develop . --command lake build` inside it).
+
+Best first. t_err in %, rotation in deg/m, all over KITTI 00-10. "CV" means every parameter fitted on ground truth
+was cross-validated by recording day.
+
+| Improvement | Based on | Mean t_err | Pooled t_err | Pooled rotation | vs main (pooled t / r) | CV |
+|---|---|---|---|---|---|---|
+| [elevation](elevation/) | main | 0.538 | 0.582 | 0.0018 | -6.5 % / -12.7 % | yes (by day) |
+| main (9eb89af) | | 0.598 | 0.622 | 0.0021 | | |
+| Paper, Table I | | 0.52 | 0.55 | 0.0015 | | |

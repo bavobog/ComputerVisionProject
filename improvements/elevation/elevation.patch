@@ -1,0 +1,15 @@
+diff --git a/code/main.cpp b/code/main.cpp
+index a69f0ba..33c6bf9 100644
+--- a/code/main.cpp
++++ b/code/main.cpp
+@@ -24,7 +24,9 @@ const int kSamplesPerList = 100;
+ const double kOutlierRadius = 0.20;
+ const double kFirstStepRadius = 1.0; // about one city-speed step between two 10 Hz scans
+ const double kClusterRadius = 0.5; // m, small-object clustering, as in the paper (section III)
+-const double kVerticalAngleCorrection = 0.22 * M_PI / 180.0; // rad, the paper's KITTI calibration (section VI-B)
++// rad. The paper's KITTI calibration (section VI-B) is 0.22 deg. 0.18 deg is the value at which the pitch drift
++// per metre is zero on every recording day (improvements/elevation/README.md).
++const double kVerticalAngleCorrection = 0.18 * M_PI / 180.0;
+ 
+ // KITTI's scans have every beam too low.
+ // Raises each point by kVerticalAngleCorrection as seen from the sensor.
