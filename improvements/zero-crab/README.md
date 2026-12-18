@@ -27,6 +27,7 @@ Assumptions: planar motion, a crab that is the same on every step, true straight
 
 `zerocrab.py` estimates `δ` as the length-weighted mean heading of the straight steps seen so far (yaw under
 0.05° per frame, step longer than 0.3 m). It is causal: each output pose depends only on the frames up to it.
+`--whole` uses the mean over the whole sequence instead (see [crab-whole](../crab-whole/)).
 
 ## Departure from the paper
 
