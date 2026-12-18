@@ -84,13 +84,26 @@ void writePose(std::ofstream& file, const Eigen::Isometry3d& pose) {
     file.flush();
 }
 
-// Fig. 2 of the paper: the scan after small-object removal (sample 0), then the samples the matcher
-// uses (sample 1), both in the vehicle frame
-void saveSamples(const std::string& path, const std::vector<Point3D>& scan, const std::vector<Point3D>& samples) {
+// One scan through the pipeline, for Fig. 2 of the paper and the steps before it, in the vehicle
+// frame: every point of rawScan with its stage, then the matcher's samples. labels are
+// removeSmallObjects' per-point results for rawScan, and scan is what it kept, in the same order
+void saveSamples(const std::string& path, const std::vector<Point3D>& rawScan,
+                 const std::vector<GroundDetectionData>& labels, const std::vector<Point3D>& scan,
+                 const std::vector<Point3D>& samples) {
+    enum Stage { Ground, Kept, SmallObject, Sample };
     std::ofstream file = openOutput(path);
-    file << "# x y z sample\n" << std::fixed << std::setprecision(3);
-    for (const Point3D& p : scan) file << p.position.x() << ' ' << p.position.y() << ' ' << p.position.z() << " 0\n";
-    for (const Point3D& p : samples) file << p.position.x() << ' ' << p.position.y() << ' ' << p.position.z() << " 1\n";
+    file << "# x y z stage a2d nx ny nz; stage 0 ground, 1 other kept point, 2 removed small object, 3 sample\n"
+         << std::fixed << std::setprecision(3);
+    const auto write = [&file](const Point3D& p, Stage stage) {
+        file << p.position.x() << ' ' << p.position.y() << ' ' << p.position.z() << ' ' << stage << ' ' << p.a2d << ' '
+             << p.normal.x() << ' ' << p.normal.y() << ' ' << p.normal.z() << '\n';
+    };
+    size_t kept = 0;
+    for (size_t i = 0; i < rawScan.size(); ++i) {
+        if (labels[i].isSmallObject) write(rawScan[i], SmallObject);
+        else write(scan[kept++], labels[i].isGround ? Ground : Kept);
+    }
+    for (const Point3D& p : samples) write(p, Sample);
 }
 
 } // namespace
@@ -115,7 +128,8 @@ int main(int argc, char** argv) {
         std::cerr << "usage: " << argv[0] << " <sequence dir> <frames> <output poses.txt> [cluster radius m, default "
                   << kClusterRadius << "] [--times <out.csv>] [--samples <frame> <out.txt>]\n"
                   << "  --times    writes each scan's wall time per stage, in seconds\n"
-                  << "  --samples  writes the scan and the matcher's samples at one frame, 1 <= frame < frames\n";
+                  << "  --samples  writes one frame's scan by stage (ground, small objects, a2D, normals) and the matcher's\n"
+                  << "             samples, 1 <= frame < frames\n";
         return 2;
     }
     const std::string sequenceDir = args[0];
@@ -179,7 +193,7 @@ int main(int argc, char** argv) {
             const std::vector<Point3D> samples = selectObservabilitySamples(scan, map, guess, kSamplesPerList, kOutlierRadius);
             pose = matcher.match(map, samples, guess);
             time.match = lap(t);
-            if (frame == samplesFrame) saveSamples(samplesPath, scan, samples);
+            if (frame == samplesFrame) saveSamples(samplesPath, rawScan, smallObjectBuffers.data, scan, samples);
         }
         poses.push_back(pose);
         writePose(posesFile, pose);
