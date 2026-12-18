@@ -132,6 +132,7 @@ int main(int argc, char** argv) {
 
     SmallObjectRemovalBuffers smallObjectBuffers;
     std::vector<Point3D> scan;
+    std::vector<Point3D> rawScan; // the whole scan, small objects included, which section V adds to the map
     std::vector<ScanTimes> times(frames); // never resized, so each map insert can write its own row
     std::ofstream posesFile = openOutput(args[2]);
     posesFile << std::setprecision(9);
@@ -150,6 +151,7 @@ int main(int argc, char** argv) {
         std::snprintf(name, sizeof name, "/velodyne/%06d.bin", frame);
         kittiLoader(sequenceDir + name, scan);
         correctVerticalAngle(scan);
+        rawScan = scan;
         time.load = lap(t);
         const ScanPointCloudAdaptor adaptor{scan};
         const ScanKDTree tree(3, adaptor);
@@ -181,7 +183,7 @@ int main(int argc, char** argv) {
         }
         poses.push_back(pose);
         writePose(posesFile, pose);
-        mapUpdate = std::async(std::launch::async, [&map, &time, world = transformScan(scan, pose)] {
+        mapUpdate = std::async(std::launch::async, [&map, &time, world = transformScan(rawScan, pose)] {
             const Clock::time_point insertStart = Clock::now();
             map.addScan(world);
             time.mapInsert = std::chrono::duration<double>(Clock::now() - insertStart).count();
