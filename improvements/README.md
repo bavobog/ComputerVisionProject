@@ -12,5 +12,6 @@ was cross-validated by recording day.
 |---|---|---|---|---|---|---|
 | [elevation](elevation/) | main | 0.538 | 0.582 | 0.0018 | -6.5 % / -12.7 % | yes (by day) |
 | [loop-closure](loop-closure/) | elevation | 0.556 | 0.587 | 0.0013 | -5.6 % / -38.8 % | no parameter fitted on ground truth |
+| [zero-crab](zero-crab/) | elevation | 0.524 | 0.611 | 0.0018 | -1.8 % / -12.7 % | no parameter fitted on ground truth |
 | main (9eb89af) | | 0.598 | 0.622 | 0.0021 | | |
 | Paper, Table I | | 0.52 | 0.55 | 0.0015 | | |
