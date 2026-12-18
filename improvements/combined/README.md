@@ -69,5 +69,6 @@ Cost: slam's cost per frame is unchanged (0.33-0.45 s with 3 sequences at once).
 nix develop . --command bash improvements/combined/run.sh out     # about an hour; SEQS="04" for a quick check
 ```
 
-`SEQS=04` reproduces the table's 04 row exactly (0.2560 %, 0.000574 deg/m). `poses/` holds the poses of the
+`SEQS=04` and `SEQS=07` (3 loops) rerun from scratch reproduce the table's rows exactly (04: 0.2560 %,
+0.000574 deg/m; 07: 0.2746 %, 0.001476 deg/m). `poses/` holds the poses of the
 full run in the table.
