@@ -51,11 +51,20 @@ handles it, and it helps most after the loops are closed (results below).
 6. **Pose graph.** Odometry edges with sigma 0.01 m and 2e-4 rad per metre of step. Loop edges with 0.05 m and
    1e-3 rad and a Cauchy kernel. Gauss-Newton, frame 0 fixed.
 
-No threshold was fitted on ground truth. One gate change was made after the first full run, for a reason that
-does not use ground truth: along a straight street a flat bird's-eye score is expected, so the peak-ratio gate went
-from 0.85 to 0.95 and the 3D checks decide. The allowed refinement turn went from 1° to 2°, since it includes
-the tilt the ground fit leaves. On main's poses the stricter gates give 205 loops instead of 237, none in 09, and
-pooled 0.616 % / 0.0016 deg/m.
+No threshold was fitted on ground truth, but two choices saw it:
+
+- The candidate window (5 m + 1 % of path, capped at 45 m) was sized from the drift at true revisits measured
+  against ground truth on main's run (up to 18.5 m in xy). The window only decides which pairs are tried.
+- After a first full run scored against ground truth, where 09 had no accepted loop, the peak-ratio gate went
+  from 0.85 to 0.95 and the allowed refinement turn from 1° to 2°. That change saw ground-truth scores. It does
+  not carry the result. With the original stricter gates the elevation run gives the same headline:
+
+| Gates | Loops accepted | + loop closure (mean / pooled / rot) | + loop closure + zero-crab |
+|---|---|---|---|
+| strict (0.85, 1°), before any GT score | 211 of 254 (none in 09) | 0.544 / 0.578 / 0.00131 | 0.466 / 0.498 / 0.00131 |
+| shipped (0.95, 2°) | 238 of 254 | 0.556 / 0.587 / 0.00128 | 0.467 / 0.499 / 0.00128 |
+
+On main's poses the stricter gates give 205 loops instead of 237, none in 09, and pooled 0.616 % / 0.0016 deg/m.
 
 ## Departure from the paper
 
