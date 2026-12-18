@@ -22,24 +22,24 @@ bash run.sh
 
 ## Results on KITTI 00-10
 
-The table gives the translation drift t_err in % on the 11 KITTI training sequences, scored by `tools/evaluate.py` with the KITTI devkit metric (segments of 100 to 800 m that start every 10 frames). The paper column is Table I of the paper. The main column is commit 9eb89af, which adds the whole scan to the map ([#47](https://github.com/bavobog/ComputerVisionProject/pull/47)). The last column is fd25436, the commit before it. Each build ran once on every whole sequence. The poses and the per-sequence numbers are in `kitti-results/`.
+The table gives the translation drift t_err in % on the 11 KITTI training sequences, scored by `tools/evaluate.py` with the KITTI devkit metric (segments of 100 to 800 m that start every 10 frames). The paper column is Table I of the paper. Ours is commit 9eb89af, which includes [#47](https://github.com/bavobog/ComputerVisionProject/pull/47) (the whole scan goes into the map), run once on every whole sequence. The poses and the per-sequence numbers are in `kitti-results/`.
 
-| Sequence | Paper | main (9eb89af) | Before #47 (fd25436) |
-|---|---|---|---|
-| 00 | 0.50 | 0.583 | 0.640 |
-| 01 | 0.82 | 0.930 | 0.948 |
-| 02 | 0.53 | 0.596 | 0.645 |
-| 03 | 0.68 | 0.813 | 0.857 |
-| 04 | 0.33 | 0.405 | 0.413 |
-| 05 | 0.32 | 0.326 | 0.355 |
-| 06 | 0.33 | 0.311 | 0.320 |
-| 07 | 0.33 | 0.378 | 0.451 |
-| 08 | 0.80 | 0.888 | 0.926 |
-| 09 | 0.55 | 0.579 | 0.655 |
-| 10 | 0.53 | 0.774 | 0.791 |
-| Mean of the 11 | 0.52 | 0.598 | 0.637 |
-| All segments of 00-10 | 0.55 | 0.622 | 0.667 |
-| Rotation, all segments (deg/m) | 0.0015 | 0.0021 | 0.0024 |
+| Sequence | Paper | Ours (9eb89af) |
+|---|---|---|
+| 00 | 0.50 | 0.583 |
+| 01 | 0.82 | 0.930 |
+| 02 | 0.53 | 0.596 |
+| 03 | 0.68 | 0.813 |
+| 04 | 0.33 | 0.405 |
+| 05 | 0.32 | 0.326 |
+| 06 | 0.33 | 0.311 |
+| 07 | 0.33 | 0.378 |
+| 08 | 0.80 | 0.888 |
+| 09 | 0.55 | 0.579 |
+| 10 | 0.53 | 0.774 |
+| Mean of the 11 | 0.52 | 0.598 |
+| All segments of 00-10 | 0.55 | 0.622 |
+| Rotation, all segments (deg/m) | 0.0015 | 0.0021 |
 
 The paper's "0.55% drift in translation and 0.0015 deg/m error in rotation" averages over all segments of 00-10, as the devkit does, so compare it with the last two rows. On a Ryzen 7 7800X3D with 3 sequences running at once, main took between 115 s (04) and 1816 s (02) per sequence, or 0.33 to 0.42 s per frame. About 75 % of each frame goes to ground detection and small-object removal.
 
