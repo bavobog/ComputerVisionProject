@@ -58,7 +58,7 @@ error (0.582 to 0.611 %). The reason is a second, opposite error. slam's heading
 right by about as much as the crab turns it to the left, so on long segments the two cancel. Removing only the
 crab leaves the drift uncovered: 02, 05, 08 and 10, the sequences with the most drift, get worse. Loop closure
 removes the drift where the car comes back, and after it the crab removal gains on every sequence with loops
-except 08. See [combined](../combined/): pooled 0.499 %.
+except 08. See [combined](../combined/) (round 1: pooled 0.499 %; now 0.485 %).
 
 Cost: under 1 s per sequence in Python. slam is not rerun.
 

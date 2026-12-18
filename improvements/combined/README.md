@@ -62,8 +62,11 @@ Two discrete choices were made after ground-truth scores and are not cross-valid
 stack scores mean 0.448 %, pooled 0.488 %, rotation 0.00123 deg/m. The cutoff has no viable alternative that did not
 see ground truth: without it 01 goes to 0.793 %.
 
-Against round 1, the rotation gain is broad and the translation gain is narrow: 10 (-19.5 %) and 03 (-6.3 %) carry
-it, 06 loses 2.2 %, and the other sequences move by less than 2 %.
+Against round 1, the rotation gain is broad. In translation 10 (-19.5 %), 04 (-8.8 %), 03 (-6.3 %), 02 (-4.9 %)
+and 05 (-3.9 %) gain, 06 loses 2.2 %, and the other five move by less than 2 %. The `--whole` part of the gain rests
+almost entirely on 03, whose crab comes from 80 m of straight steps; a per-day crab (mean 0.455 %, pooled 0.489 %)
+was also scored before `--whole` was kept. Applying the heading correction to the output poses rather than inside
+slam was chosen from a screen scored against ground truth (see yaw-bias). All screening slices saw ground truth.
 
 10 keeps the most room: after the heading correction alone it scores 0.497 %, and the crab removal raises it to
 0.728 % because 10's ground truth itself heads 0.24° off the x axis on straights. 08 keeps the largest error: its
