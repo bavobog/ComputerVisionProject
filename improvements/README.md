@@ -10,9 +10,14 @@ was cross-validated by recording day.
 
 | Improvement | Based on | Mean t_err | Pooled t_err | Pooled rotation | vs main (pooled t / r) | CV |
 |---|---|---|---|---|---|---|
+| [yaw-bias](yaw-bias/) | combined | 0.448 | 0.488 | 0.0012 | -21.6 % / -41.4 % | yes (loop-measured rate held out by day; elevation by day; the 1.5 m/frame cutoff saw a ground-truth score) |
 | [combined](combined/) | elevation + loop-closure + zero-crab | 0.467 | 0.499 | 0.0013 | -19.8 % / -39.0 % | yes (only the elevation is fitted, by day) |
 | [elevation](elevation/) | main | 0.538 | 0.582 | 0.0018 | -6.5 % / -12.7 % | yes (by day) |
 | [loop-closure](loop-closure/) | elevation | 0.556 | 0.587 | 0.0013 | -5.6 % / -38.8 % | no parameter fitted on ground truth |
 | [zero-crab](zero-crab/) | elevation | 0.524 | 0.611 | 0.0018 | -1.8 % / -12.7 % | no parameter fitted on ground truth |
 | main (9eb89af) | | 0.598 | 0.622 | 0.0021 | | |
 | Paper, Table I | | 0.52 | 0.55 | 0.0015 | | |
+
+Ground truth limits what any of these can show: its positions wander 0.1-0.7° in direction against its own headings
+and against slam. A trajectory with ground truth's orientation and step lengths that moves like a car scores pooled
+0.387 % (see [yaw-bias](yaw-bias/#what-limits-the-rest-diagnostic-uses-ground-truth)).

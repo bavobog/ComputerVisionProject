@@ -10,3 +10,6 @@ import Drift.ImlsSlope
 import Drift.Manhattan
 import Drift.Anchor
 import Drift.Deskew
+import Drift.Offset
+import Drift.BiasTransfer
+import Drift.Compensation
