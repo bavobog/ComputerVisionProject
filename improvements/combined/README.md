@@ -11,8 +11,8 @@ Main's drift on KITTI has three parts, each with its own fix:
 | Part of the drift | On main | Fix | Ground truth used |
 |---|---|---|---|
 | Pitch drift from a leftover beam-elevation bias | -1.4 mdeg/m | elevation 0.18° instead of 0.22° | fitted, cross-validated by recording day |
-| Heading drift on straights | -1.3 mdeg/m in the city, -4 on 08 | loop closure where the car comes back | none |
-| Constant crab between travel and the sensor's x axis | +0.28° | zero-crab, measured from slam's own poses | none |
+| Heading drift on straights | -1.3 mdeg/m in the city, -4 on 08 | loop closure where the car comes back | none fitted; the search window was sized from drift measured against it, and one gate change saw it (same result with the original gates, see loop-closure) |
+| Constant crab between travel and the sensor's x axis | +0.28° | zero-crab, measured from slam's own poses | none fitted; the premise (travel along x) was checked against it |
 
 The heading drift and the crab partly cancel on long segments, so the crab removal pays off only once the loops
 have removed the heading drift. The order matters for the same reason: loop closure first, crab removal second.
@@ -50,7 +50,9 @@ an offline pose graph over detected loops, and a causal crab correction of the o
 
 t_err in %, r_err in deg/m. Against the paper's Table I: mean 0.467 % vs 0.52 % (-10 %), pooled 0.499 % vs
 0.55 % (-9 %), rotation 0.00128 vs 0.0015 deg/m (-15 %). The only parameter fitted on ground truth is the
-elevation, and it is cross-validated by recording day, so these are the cross-validated numbers. A check that
+elevation, and it is cross-validated by recording day, so these are the cross-validated numbers. With the
+loop-closure gates as they were before any ground-truth score, the stack gives mean 0.466 %, pooled 0.498 % and
+0.00131 deg/m. Loop closure is offline: each pose uses the whole trajectory, unlike the paper's odometry. A check that
 uses no ground truth points the same way: on the six screening slices, the matcher's mean squared point-to-plane
 residual is lower at 0.18° than at 0.22° on every slice (by 0.1-0.5 %).
 
