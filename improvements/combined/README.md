@@ -50,7 +50,9 @@ an offline pose graph over detected loops, and a causal crab correction of the o
 
 t_err in %, r_err in deg/m. Against the paper's Table I: mean 0.467 % vs 0.52 % (-10 %), pooled 0.499 % vs
 0.55 % (-9 %), rotation 0.00128 vs 0.0015 deg/m (-15 %). The only parameter fitted on ground truth is the
-elevation, and it is cross-validated by recording day, so these are the cross-validated numbers.
+elevation, and it is cross-validated by recording day, so these are the cross-validated numbers. A check that
+uses no ground truth points the same way: on the six screening slices, the matcher's mean squared point-to-plane
+residual is lower at 0.18° than at 0.22° on every slice (by 0.1-0.5 %).
 
 Only 10 is worse than main: it has no loop, so its heading drift stays, and the crab removal exposes it (see
 zero-crab). 08 keeps the largest error: it revisits its streets in the opposite direction, and its ground truth
