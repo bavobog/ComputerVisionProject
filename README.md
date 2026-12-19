@@ -24,26 +24,26 @@ bash run.sh
 
 ## Results on KITTI 00-10
 
-The table gives the translation drift t_err in % on the 11 KITTI training sequences, scored by `tools/evaluate.py` with the KITTI devkit metric (segments of 100 to 800 m that start every 10 frames). The paper column is Table I of the paper. Ours is commit 9eb89af, which includes [#47](https://github.com/bavobog/ComputerVisionProject/pull/47) (the whole scan goes into the map), run once on every whole sequence. The poses, the per-sequence numbers and the per-frame stage times (`slam --times`) are in `kitti-results/`.
+The table gives the translation drift t_err in % on the 11 KITTI training sequences, scored by `tools/evaluate.py` with the KITTI devkit metric (segments of 100 to 800 m that start every 10 frames). The paper column is Table I of the paper. Ours is commit 9eb89af, which includes [#47](https://github.com/bavobog/ComputerVisionProject/pull/47) (the whole scan goes into the map), run once on every whole sequence. The poses, the per-sequence numbers and the per-frame stage times (`slam --times`) are in `kitti-results/`. With fixes is `slam` with KITTI points raised by 0.18 deg ([#59](https://github.com/bavobog/ComputerVisionProject/pull/59)), followed by `tools/postprocess.py`, which removes slam's heading drift and crab angle ([#63](https://github.com/bavobog/ComputerVisionProject/pull/63), [#61](https://github.com/bavobog/ComputerVisionProject/pull/61)), as `run.sh` runs them; its poses before and after `tools/postprocess.py` are in `kitti-results/fixes/slam/` and `kitti-results/fixes/final/`.
 
-| Sequence | Paper | Ours (9eb89af) |
-|---|---|---|
-| 00 | 0.50 | 0.583 |
-| 01 | 0.82 | 0.930 |
-| 02 | 0.53 | 0.596 |
-| 03 | 0.68 | 0.813 |
-| 04 | 0.33 | 0.405 |
-| 05 | 0.32 | 0.326 |
-| 06 | 0.33 | 0.311 |
-| 07 | 0.33 | 0.378 |
-| 08 | 0.80 | 0.888 |
-| 09 | 0.55 | 0.579 |
-| 10 | 0.53 | 0.774 |
-| Mean of the 11 | 0.52 | 0.598 |
-| All segments of 00-10 | 0.55 | 0.622 |
-| Rotation, all segments (deg/m) | 0.0015 | 0.0021 |
+| Sequence | Paper | Ours (9eb89af) | With fixes |
+|---|---|---|---|
+| 00 | 0.50 | 0.583 | 0.452 |
+| 01 | 0.82 | 0.930 | 0.515 |
+| 02 | 0.53 | 0.596 | 0.582 |
+| 03 | 0.68 | 0.813 | 0.599 |
+| 04 | 0.33 | 0.405 | 0.234 |
+| 05 | 0.32 | 0.326 | 0.230 |
+| 06 | 0.33 | 0.311 | 0.236 |
+| 07 | 0.33 | 0.378 | 0.313 |
+| 08 | 0.80 | 0.888 | 0.807 |
+| 09 | 0.55 | 0.579 | 0.420 |
+| 10 | 0.53 | 0.774 | 0.728 |
+| Mean of the 11 | 0.52 | 0.598 | 0.465 |
+| All segments of 00-10 | 0.55 | 0.622 | 0.523 |
+| Rotation, all segments (deg/m) | 0.0015 | 0.0021 | 0.0014 |
 
-The paper's "0.55% drift in translation and 0.0015 deg/m error in rotation" averages over all segments of 00-10, as the devkit does, so compare it with the last two rows. On a Ryzen 7 7800X3D with 3 sequences running at once, main took between 115 s (04) and 1816 s (02) per sequence, or 0.33 to 0.42 s per frame. About 75 % of each frame goes to ground detection and small-object removal.
+The paper's "0.55% drift in translation and 0.0015 deg/m error in rotation" averages over all segments of 00-10, as the devkit does, so compare it with the last two rows. With fixes, every sequence drifts less than at 9eb89af and the drift of all segments is below the paper's, though 02, 08 and 10 stay above the paper's per-sequence numbers. On a Ryzen 7 7800X3D with 3 sequences running at once, main took between 115 s (04) and 1816 s (02) per sequence, or 0.33 to 0.42 s per frame. About 75 % of each frame goes to ground detection and small-object removal.
 
 Part of the error is likely in the ground truth (inferred from the per-frame steps). In the first 60 frames of 08, the ground truth climbs 18 to 19 cm per frame, also at frames 28 to 43 where the car moves only 1 to 5 cm forward. In 00 near frames 2115 and 2687, it swings up to 30 cm sideways per frame. Without the segments that start in the first 100 frames of 08, which are 3 % of them, 08 scores 0.81 % on main.
 
@@ -68,3 +68,7 @@ Section VI-B of the paper raises every KITTI point by 0.22 deg as seen from the 
 ### slam's heading drift is removed after the run
 
 The paper reports slam's poses as they come out. Our heading drifts by a steady rate of about -1 mdeg per metre (to the right) on every sequence, so `tools/postprocess.py`, which `run.sh` runs after `slam`, turns every step shorter than 1.5 m back by a constant rate per recording day: -0.967 mdeg/m for 00-02, -0.975 for 03 and -0.983 for 04-10 (`HEADING_DRIFT`). Each rate was measured once from loop closures on the other recording days, so no sequence's own ground truth set its rate; the 1.5 m cutoff was picked after runs scored on ground truth, since without it the highway sequence 01 gets worse. On 00-10 it lowers the rotation error from 0.0018 to 0.0014 deg/m but raises the drift of all segments from 0.582 % to 0.602 %, because the heading drift partly cancels slam's crab angle until that is removed as well ([#63](https://github.com/bavobog/ComputerVisionProject/pull/63)).
+
+### slam's crab angle is removed after the run
+
+The car drives along the sensor's x axis, but slam's straight steps head 0.23 to 0.34 deg to the left of it on every sequence, which costs about 0.5 % on every segment. After removing the heading drift, `tools/postprocess.py` therefore rotates every step's translation back by the sequence's crab angle: the length-weighted mean heading of its straight steps, those that turn less than 0.05 deg and move more than 0.3 m (`remove_crab`). The angle comes from slam's poses only, but taking it over the whole sequence rather than over the steps so far was chosen after runs scored on ground truth (0.523 % against 0.527 %). On 00-10, after the heading drift is removed, it lowers the drift of all segments from 0.602 % to 0.523 % and the mean of the 11 from 0.568 % to 0.465 %; the two steps together make every sequence but 10 (0.658 % to 0.728 %) better than with the 0.18 deg fix alone ([#61](https://github.com/bavobog/ComputerVisionProject/pull/61)).
