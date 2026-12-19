@@ -1,5 +1,5 @@
 # ComputerVisionProject
-A reproduction of J.-E. Deschaud, "IMLS-SLAM: scan-to-model matching based on 3D data", ICRA 2018 (`paper.pdf`), for the Computer Vision course, by Jules De Rop, Ben Aerts and Bavo Bogaerts. The pseudocode is in `algorithm.txt` and the report in `report/`.
+A reproduction of J.-E. Deschaud, "IMLS-SLAM: scan-to-model matching based on 3D data", ICRA 2018 (`paper.pdf`), for the Computer Vision course, by Ben Aerts, Bavo Bogaerts and Jules De Rop. The pseudocode is in `algorithm.txt` and the report in `report/`.
 
 ## How to run
 
