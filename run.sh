@@ -31,6 +31,7 @@ for seq in $SEQUENCES; do
     t0=$SECONDS
     build/run/slam "$dir" "$n" "results/poses/$seq.txt"
     echo "sequence $seq: $n frames, slam wall time $((SECONDS - t0)) s" | tee -a results/run_info.txt
+    python3 tools/postprocess.py "$seq" "results/poses/$seq.txt" "results/poses/$seq.txt"
 
     python3 tools/plot.py map "$dir" "results/poses/$seq.txt" "results/figures/${seq}_map.png"
     if [[ -f "$dir/poses.txt" ]]; then
