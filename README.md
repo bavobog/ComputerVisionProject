@@ -13,7 +13,7 @@ bash run.sh
 
 ## Where the paper's sections are in the code
 
-- `code/main.cpp`: the loop over scans, and the 0.22 deg vertical-angle correction for KITTI (section VI-B)
+- `code/main.cpp`: the loop over scans, and the vertical-angle correction for KITTI (section VI-B, 0.18 deg instead of 0.22)
 - `code/KittiLoader`: loading a KITTI scan; `code/Point3D.h`: the point type and the KD-tree over a scan that every step searches
 - `code/GroundDetection`: ground points by voxel growing, after [9] (section III)
 - `code/SmallObjectRemoval`: clusters of points closer than 0.5 m, and removal of those smaller than 14 x 14 x 4 m (section III)
@@ -60,3 +60,7 @@ Section VI-C of the paper says that "at every scan, we compute a new k-d tree fr
 ### Frame 1 is matched with a wide radius first
 
 Section III of the paper predicts each pose from the two poses before it, and section VI says "For all experiments, we used ... r = 0.20 m (maximum distance for neighbors search)". The paper does not say how it finds the first step, when only one earlier pose exists. Our frame 1 match, started from the pose of frame 0, stopped at 0.199 m of a 0.860 m step, because only 337 of the 1985 forward-facing planar points passed the 0.20 m outlier check. Our code therefore runs one sampling and match pass at r = 1.0 m for frame 1 (`kFirstStepRadius` in `code/main.cpp`) and uses its result as the guess for the r = 0.20 m match. On 200 frames of KITTI sequence 00 this lowered drift from 1.56 % to 1.46 % ([#28](https://github.com/bavobog/ComputerVisionProject/pull/28)), and part of the remaining error at the start comes from the ground-truth poses of frames 1 to 14, which do not match the scans.
+
+### KITTI points are raised by 0.18 deg, not 0.22 deg
+
+Section VI-B of the paper raises every KITTI point by 0.22 deg as seen from the sensor, but with 0.22 deg our poses still pitch down by about 1.4 mdeg per metre on every sequence, and at 0.18 deg (`kVerticalAngleCorrection` in `code/main.cpp`) that drift is near zero. We fitted 0.18 deg on ground truth from slices of 00, 02, 04, 05, 07 and 08, and each recording day left out gives the same value; on 00-10 it lowers the drift of all segments from 0.622 % to 0.582 % and the rotation error from 0.0021 to 0.0018 deg/m ([#59](https://github.com/bavobog/ComputerVisionProject/pull/59)).
