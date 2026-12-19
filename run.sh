@@ -12,7 +12,7 @@ FRAMES=${FRAMES:-100}
 python3 -c 'import numpy, matplotlib' 2>/dev/null || { echo "run.sh: install numpy and matplotlib, e.g. apt install python3-numpy python3-matplotlib, or pip install -r requirements.txt inside a venv" >&2; exit 1; }
 
 cmake -S . -B build/run -DCMAKE_BUILD_TYPE=Release
-cmake --build build/run --target slam --parallel "$(getconf _NPROCESSORS_ONLN)"
+cmake --build build/run --target slam postprocess --parallel "$(getconf _NPROCESSORS_ONLN)"
 
 rm -rf results && mkdir -p results/poses
 {
@@ -31,6 +31,7 @@ for seq in $SEQUENCES; do
     t0=$SECONDS
     build/run/slam "$dir" "$n" "results/poses/$seq.txt"
     echo "sequence $seq: $n frames, slam wall time $((SECONDS - t0)) s" | tee -a results/run_info.txt
+    build/run/postprocess "$dir" "results/poses/$seq.txt" "results/poses/$seq.txt"
 
     python3 tools/plot.py map "$dir" "results/poses/$seq.txt" "results/figures/${seq}_map.png"
     if [[ -f "$dir/poses.txt" ]]; then

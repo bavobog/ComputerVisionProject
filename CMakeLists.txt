@@ -38,7 +38,7 @@ if(NOT TARGET Eigen3::Eigen)
     set_target_properties(Eigen3::Eigen PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${eigen_SOURCE_DIR}")
 endif()
 
-# Core IMLS-SLAM library: ground and small-object removal, features, map and matcher
+# Core IMLS-SLAM library: ground and small-object removal, features, map and matcher, and loop closure
 add_library(imls STATIC
         code/KittiLoader.h
         code/KittiLoader.cpp
@@ -55,6 +55,10 @@ add_library(imls STATIC
         code/ImlsMatcher.cpp
         code/Transforms.h
         code/Transforms.cpp
+        code/LoopClosure.h
+        code/LoopClosure.cpp
+        code/PoseGraph.h
+        code/PoseGraph.cpp
 )
 
 target_include_directories(imls PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/code)
@@ -69,8 +73,14 @@ add_executable(slam
 )
 target_link_libraries(slam PRIVATE imls)
 
+# Loop closure over the poses slam wrote
+add_executable(postprocess
+        code/postprocess.cpp
+)
+target_link_libraries(postprocess PRIVATE imls)
+
 enable_testing()
-foreach(test test_features test_imls_matcher test_kitti_loader test_map_manager)
+foreach(test test_features test_imls_matcher test_kitti_loader test_map_manager test_pose_graph)
     add_executable(${test} code/test/${test}.cpp)
     target_link_libraries(${test} PRIVATE imls)
     add_test(NAME ${test} COMMAND ${test})

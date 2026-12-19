@@ -7,20 +7,21 @@ The project for the computer vision course, implementing the IMLS-SLAM: scan-to-
 bash run.sh
 ```
 
-`run.sh` builds `slam` in Release, downloads the first 100 scans of KITTI sequence 00 with their calibration and ground truth into `data/`, runs `slam` on them and scores the result. It writes everything to a fresh `results/`: the estimated poses, the KITTI error in `metrics.csv`, trajectory, map and error plots in `figures/`, and the machine and wall times in `run_info.txt`. On a Ryzen 7 7800X3D (16 threads) a run takes about 35 s once the data is downloaded, 27 s of it in `slam`; the first run also downloads about 190 MB of scans. `SEQUENCES="00 05" FRAMES=200 bash run.sh` runs other sequences and lengths, and `FRAMES=5000` runs whole sequences. It needs CMake 3.17 or later, a C++17 compiler with OpenMP, and python3 with numpy and matplotlib (`requirements.txt`). To run the unit tests, build with CMake and run `ctest` in the build directory.
+`run.sh` builds `slam` and `postprocess` in Release, downloads the first 100 scans of KITTI sequence 00 with their calibration and ground truth into `data/`, runs `slam` on them, corrects its poses with `postprocess` (see [Differences from the paper](#differences-from-the-paper)) and scores the result. It writes everything to a fresh `results/`: the estimated poses, the KITTI error in `metrics.csv`, trajectory, map and error plots in `figures/`, and the machine and wall times in `run_info.txt`. On a Ryzen 7 7800X3D (16 threads) a run takes about 35 s once the data is downloaded, 27 s of it in `slam`; the first run also downloads about 190 MB of scans. `SEQUENCES="00 05" FRAMES=200 bash run.sh` runs other sequences and lengths, and `FRAMES=5000` runs whole sequences. It needs CMake 3.17 or later, a C++17 compiler with OpenMP, and python3 with numpy and matplotlib (`requirements.txt`). To run the unit tests, build with CMake and run `ctest` in the build directory.
 
 `python3 tools/report_figures.py` regenerates every figure in `report/figures/` from `kitti-results/`, the KITTI 00-10 ground truth, and the scans of 00 and 06, in about 15 min. It reruns `build/Release/slam` on the first 101 frames of 00, so build that first: `cmake -S . -B build/Release -DCMAKE_BUILD_TYPE=Release && cmake --build build/Release --target slam`.
 
 ## Where the paper's sections are in the code
 
-- `code/main.cpp`: the loop over scans, and the vertical-angle correction for KITTI (section VI-B, 0.18 deg instead of 0.22)
-- `code/KittiLoader`: loading a KITTI scan; `code/Point3D.h`: the point type and the KD-tree over a scan that every step searches
+- `code/main.cpp`: the loop over scans
+- `code/KittiLoader`: loading a KITTI scan, with the vertical-angle correction for KITTI (section VI-B, 0.18 deg instead of 0.22); `code/Point3D.h`: the point type and the KD-tree over a scan that every step searches
 - `code/GroundDetection`: ground points by voxel growing, after [9] (section III)
 - `code/SmallObjectRemoval`: clusters of points closer than 0.5 m, and removal of those smaller than 14 x 14 x 4 m (section III)
 - `code/Transforms`: the constant-velocity pose prediction (section III), and moving a scan into the world frame
 - `code/FeatureExtractor`: scan normals, planarity a2D, and the samples from the nine observability lists (section IV)
 - `code/MapManager`: the map of the last 100 scans and its neighbour searches (section V, kept between scans as section VI-C suggests)
 - `code/ImlsMatcher`: projection onto the IMLS surface and the point-to-plane ICP steps (section V)
+- `code/postprocess.cpp`, `code/LoopClosure`, `code/PoseGraph`: corrections of slam's poses that the paper does not have (see below)
 
 ## Results on KITTI 00-10
 
@@ -64,3 +65,7 @@ Section III of the paper predicts each pose from the two poses before it, and se
 ### KITTI points are raised by 0.18 deg, not 0.22 deg
 
 Section VI-B of the paper raises every KITTI point by 0.22 deg as seen from the sensor, but with 0.22 deg our poses still pitch down by about 1.4 mdeg per metre on every sequence, and at 0.18 deg (`kVerticalAngleCorrection` in `code/main.cpp`) that drift is near zero. We fitted 0.18 deg on ground truth from slices of 00, 02, 04, 05, 07 and 08, and each recording day left out gives the same value; on 00-10 it lowers the drift of all segments from 0.622 % to 0.582 % and the rotation error from 0.0021 to 0.0018 deg/m ([#59](https://github.com/bavobog/ComputerVisionProject/pull/59)).
+
+### Loops are closed after slam
+
+The paper is odometry only. Every 10 m of path, `postprocess` pairs the frame with the earlier frame it comes back near, measures their relative pose from the scans with a bird's-eye search and the IMLS matcher, keeps the matches that pass six checks, and spreads the error back along the path with a pose graph (`code/LoopClosure.cpp`, `code/PoseGraph.cpp`). On 00-10 it closes 238 loops in 7 sequences and lowers the rotation error from 0.0018 to 0.0013 deg/m, but leaves the drift of all segments at 0.587 % (0.582 % before), because loops do not observe the small constant angle between slam's direction of travel and the sensor's x axis ([#60](https://github.com/bavobog/ComputerVisionProject/pull/60)).

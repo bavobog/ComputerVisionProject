@@ -6,7 +6,6 @@
 #include "Transforms.h"
 
 #include <chrono>
-#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -24,25 +23,6 @@ const int kSamplesPerList = 100;
 const double kOutlierRadius = 0.20;
 const double kFirstStepRadius = 1.0; // about one city-speed step between two 10 Hz scans
 const double kClusterRadius = 0.5; // m, small-object clustering, as in the paper (section III)
-// rad. The paper's KITTI calibration (section VI-B) is 0.22 deg; at 0.18 deg the pitch drift per metre is near zero
-// on every recording day (README, Differences from the paper)
-const double kVerticalAngleCorrection = 0.18 * M_PI / 180.0;
-
-// KITTI's scans have every beam too low.
-// Raises each point by kVerticalAngleCorrection as seen from the sensor.
-void correctVerticalAngle(std::vector<Point3D>& scan) {
-    const double c = std::cos(kVerticalAngleCorrection), s = std::sin(kVerticalAngleCorrection);
-    for (Point3D& point : scan) {
-        Eigen::Vector3d& p = point.position;
-        const double r = std::hypot(p.x(), p.y());
-        if (r == 0) continue;
-        const double k = (r * c - p.z() * s) / r;
-        p.z() = r * s + p.z() * c;
-        p.x() *= k;
-        p.y() *= k;
-    }
-}
-
 using Clock = std::chrono::steady_clock;
 
 // Seconds since t, and moves t to now
@@ -57,7 +37,7 @@ double lap(Clock::time_point& t) {
 // thread while the next scan loads, so it is not part of total; a slow insert shows up as that
 // scan's mapWait
 struct ScanTimes {
-    double load = 0;      // reading the scan and correctVerticalAngle
+    double load = 0;      // loadKittiScan
     double ground = 0;    // KD-tree build, ground detection and small-object removal
     double normals = 0;   // normals and planarity
     double mapWait = 0;   // waiting for the previous scan's map insert
@@ -163,10 +143,7 @@ int main(int argc, char** argv) {
         ScanTimes& time = times[frame];
         const Clock::time_point start = Clock::now();
         Clock::time_point t = start;
-        char name[32];
-        std::snprintf(name, sizeof name, "/velodyne/%06d.bin", frame);
-        kittiLoader(sequenceDir + name, scan);
-        correctVerticalAngle(scan);
+        loadKittiScan(sequenceDir, frame, scan);
         rawScan = scan;
         time.load = lap(t);
         const ScanPointCloudAdaptor adaptor{scan};
