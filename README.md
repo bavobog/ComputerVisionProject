@@ -47,6 +47,8 @@ The paper's "0.55% drift in translation and 0.0015 deg/m error in rotation" aver
 
 Part of the error is likely in the ground truth (inferred from the per-frame steps). In the first 60 frames of 08, the ground truth climbs 18 to 19 cm per frame, also at frames 28 to 43 where the car moves only 1 to 5 cm forward. In 00 near frames 2115 and 2687, it swings up to 30 cm sideways per frame. Without the segments that start in the first 100 frames of 08, which are 3 % of them, 08 scores 0.81 % on main.
 
+`kitti-results/test/` holds our poses for the test sequences 11-21, from commit 61f91b9 run the same way as the "With fixes" column: `slam/` before and `final/` after `tools/postprocess.py`, in the Velodyne frame, plus the wall time of each run in `wall_times.csv`. They have no score. KITTI publishes no ground truth for 11-21, and its test server accepts results only for papers about to be submitted, not for class projects.
+
 ## Differences from the paper
 
 ### Scan normals use a fixed 10-point neighbourhood
