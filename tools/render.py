@@ -54,8 +54,9 @@ def project(points, camera, width, height):
     return cols, rows, depth
 
 
-def render(points, colours, camera, voxel, width, height):
-    """RGB image (height x width x 3) of the points, each drawn as large as its voxel looks."""
+def render(points, colours, camera, voxel, width, height, background=None):
+    """RGB image (height x width x 3) of the points, each drawn as large as its voxel looks, on the
+    paper's backdrop or on a plain RGB background."""
     cols, rows, depth = project(points, camera, width, height)
     size = np.clip(np.round(focal_length(width) * voxel / np.maximum(depth, 1e-3)), 1, MAX_SPLAT).astype(int)
     seen = (depth > NEAREST) & (np.abs(cols - width / 2) < width / 2 + MAX_SPLAT)
@@ -73,7 +74,7 @@ def render(points, colours, camera, voxel, width, height):
     rgb = rgb.reshape(height, width, 3)
     lit = rgb * eye_dome_shade(log_depth)[..., None]
     hit = ~np.isnan(log_depth)
-    return np.where(hit[..., None], lit, backdrop(height))
+    return np.where(hit[..., None], lit, backdrop(height) if background is None else background)
 
 
 def footprints(cols, rows, depth, size, width, height):

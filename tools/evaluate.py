@@ -29,7 +29,8 @@ CSV_FIELDS = ["sequence", "frames", "segments_m", "t_err_pct", "r_err_deg_per_m"
 
 
 def segment_errors(gt, est, lengths):
-    """(length, translation error / length, rotation error in rad / length) for every devkit segment."""
+    """(length, translation error / length, rotation error in rad / length, speed in m/s) for every
+    devkit segment."""
     steps = np.linalg.norm(np.diff(gt[:, :3, 3], axis=0), axis=1)
     dist = np.concatenate([[0.0], np.cumsum(steps)])
     errors = []
@@ -43,7 +44,8 @@ def segment_errors(gt, est, lengths):
             delta_est = np.linalg.inv(est[first]) @ est[last]
             error = np.linalg.inv(delta_est) @ delta_gt
             cos = np.clip(0.5 * (np.trace(error[:3, :3]) - 1.0), -1.0, 1.0)
-            errors.append((length, np.linalg.norm(error[:3, 3]) / length, np.arccos(cos) / length))
+            speed = length / (0.1 * (last - first + 1))  # the devkit's, for 10 Hz scans
+            errors.append((length, np.linalg.norm(error[:3, 3]) / length, np.arccos(cos) / length, speed))
     return errors
 
 
@@ -52,7 +54,7 @@ def kitti_metric(gt, est):
     errors = segment_errors(gt, est, KITTI_LENGTHS) or segment_errors(gt, est, SHORT_RUN_LENGTHS)
     if not errors:
         raise SystemExit("run is shorter than 10 m, nothing to score")
-    lengths, t_err, r_err = zip(*errors)
+    lengths, t_err, r_err, _ = zip(*errors)
     return 100 * np.mean(t_err), np.degrees(np.mean(r_err)), sorted(set(lengths))
 
 

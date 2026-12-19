@@ -9,6 +9,8 @@ bash run.sh
 
 `run.sh` builds `slam` in Release, downloads the first 100 scans of KITTI sequence 00 with their calibration and ground truth into `data/`, runs `slam` on them and scores the result. It writes everything to a fresh `results/`: the estimated poses, the KITTI error in `metrics.csv`, trajectory, map and error plots in `figures/`, and the machine and wall times in `run_info.txt`. On a Ryzen 7 7800X3D (16 threads) a run takes about 35 s once the data is downloaded, 27 s of it in `slam`; the first run also downloads about 190 MB of scans. `SEQUENCES="00 05" FRAMES=200 bash run.sh` runs other sequences and lengths, and `FRAMES=5000` runs whole sequences. It needs CMake 3.17 or later, a C++17 compiler with OpenMP, and python3 with numpy and matplotlib (`requirements.txt`). To run the unit tests, build with CMake and run `ctest` in the build directory.
 
+`python3 tools/report_figures.py` regenerates every figure in `report/figures/` from `kitti-results/`, the KITTI 00-10 ground truth, and the scans of 00 and 06, in about 15 min. It reruns `build/Release/slam` on the first 101 frames of 00, so build that first: `cmake -S . -B build/Release -DCMAKE_BUILD_TYPE=Release && cmake --build build/Release --target slam`.
+
 ## Where the paper's sections are in the code
 
 - `code/main.cpp`: the loop over scans, and the 0.22 deg vertical-angle correction for KITTI (section VI-B)
@@ -22,7 +24,7 @@ bash run.sh
 
 ## Results on KITTI 00-10
 
-The table gives the translation drift t_err in % on the 11 KITTI training sequences, scored by `tools/evaluate.py` with the KITTI devkit metric (segments of 100 to 800 m that start every 10 frames). The paper column is Table I of the paper. Ours is commit 9eb89af, which includes [#47](https://github.com/bavobog/ComputerVisionProject/pull/47) (the whole scan goes into the map), run once on every whole sequence. The poses and the per-sequence numbers are in `kitti-results/`.
+The table gives the translation drift t_err in % on the 11 KITTI training sequences, scored by `tools/evaluate.py` with the KITTI devkit metric (segments of 100 to 800 m that start every 10 frames). The paper column is Table I of the paper. Ours is commit 9eb89af, which includes [#47](https://github.com/bavobog/ComputerVisionProject/pull/47) (the whole scan goes into the map), run once on every whole sequence. The poses, the per-sequence numbers and the per-frame stage times (`slam --times`) are in `kitti-results/`.
 
 | Sequence | Paper | Ours (9eb89af) |
 |---|---|---|

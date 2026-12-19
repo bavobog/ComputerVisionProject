@@ -16,6 +16,7 @@ from scans import aggregate, check_frames
 DPI = 150  # plot.py saves at this DPI, so an image width pixels wide fills a figure width / DPI inches wide
 ESTIMATE_RED, GROUND_TRUTH_BLACK, GROUND_TRUTH_BLUE = "#e8384f", "#191919", "#257de0"
 SCAN_BLUE, SAMPLE_RED = "#24a8e0", "#e8130c"
+SAMPLES_STAGES = {"ground": 0, "kept": 1, "small object": 2, "sample": 3}  # the stage column of slam --samples
 
 
 def cloud(sequence_dir, poses_path, frame, window, every, voxel, max_range, min_range, azim, elev, dist, color,
@@ -112,11 +113,13 @@ def ground_truth_in_map(sequence_dir, est):
 def samples(samples_file, azim, elev, dist, ahead):
     """Fig. 2: the scan after small-object removal in blue and the matcher's samples in red.
 
-    samples_file is what slam --samples writes: x y z and a flag (1 for a sample) per line, in the
-    vehicle frame. The camera looks at a point ahead metres in front of the sensor.
+    samples_file is what slam --samples writes: x y z, a stage (SAMPLES_STAGES) and more per line,
+    in the vehicle frame. The camera looks at a point ahead metres in front of the sensor.
     """
     data = np.loadtxt(samples_file, ndmin=2)
-    points, is_sample = data[:, :3], data[:, 3] == 1
+    stage = data[:, 3].astype(int)
+    shown = stage != SAMPLES_STAGES["small object"]
+    points, is_sample = data[shown, :3], stage[shown] == SAMPLES_STAGES["sample"]
     camera = look_at(np.array([ahead, 0.0, 0.0]), np.radians(azim), elev, dist)
     width, height = 1600, 1100
     cols, rows, depth = project(points, camera, width, height)
