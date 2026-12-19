@@ -24,7 +24,9 @@ const int kSamplesPerList = 100;
 const double kOutlierRadius = 0.20;
 const double kFirstStepRadius = 1.0; // about one city-speed step between two 10 Hz scans
 const double kClusterRadius = 0.5; // m, small-object clustering, as in the paper (section III)
-const double kVerticalAngleCorrection = 0.22 * M_PI / 180.0; // rad, the paper's KITTI calibration (section VI-B)
+// rad. The paper's KITTI calibration (section VI-B) is 0.22 deg; at 0.18 deg the pitch drift per metre is near zero
+// on every recording day (README, Differences from the paper)
+const double kVerticalAngleCorrection = 0.18 * M_PI / 180.0;
 
 // KITTI's scans have every beam too low.
 // Raises each point by kVerticalAngleCorrection as seen from the sensor.
