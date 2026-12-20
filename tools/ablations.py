@@ -17,6 +17,7 @@ segments of the sequences present, next to the n = 100, s = 100 baseline in kitt
 
 import argparse
 import csv
+import ctypes
 import datetime
 import os
 import signal
@@ -45,6 +46,27 @@ def sequence_table():
     """{seq: (frames, 9eb89af wall s)} from kitti-results/table1.csv, timed 3 sequences at a time."""
     with open(os.path.join(ROOT, "kitti-results", "table1.csv")) as f:
         return {r["sequence"]: (int(r["frames"]), float(r["9eb89af_wall_s"])) for r in csv.DictReader(f)}
+
+
+def pose_count(path):
+    """Poses in a slam output file, 0 if there is none. A run is finished when this is its frame count."""
+    if not os.path.exists(path):
+        return 0
+    with open(path) as f:
+        return sum(1 for _ in f)
+
+
+def expected_frames(table, seq, limit):
+    return min(table[seq][0], limit) if limit else table[seq][0]
+
+
+LIBC = ctypes.CDLL(None, use_errno=True)
+PR_SET_PDEATHSIG = 1
+
+
+def die_with_runner():
+    """Runs in each slam child: the kernel kills it when the runner dies, even by SIGKILL."""
+    LIBC.prctl(PR_SET_PDEATHSIG, signal.SIGKILL)
 
 
 def clock(seconds_from_now):
@@ -93,8 +115,8 @@ def run(args):
     for config in [c for c in CONFIGS if c in configs]:  # CONFIGS order, not the order given
         for seq in [s for s in SEQS_LONGEST_FIRST if s in seqs]:
             frames, wall = table[seq]
-            n = min(frames, args.frames) if args.frames else frames
-            if os.path.exists(os.path.join(args.out, config, f"{seq}.txt")):
+            n = expected_frames(table, seq, args.frames)
+            if pose_count(os.path.join(args.out, config, f"{seq}.txt")) == n:
                 done.append((config, seq))
             else:
                 jobs.append((config, seq, n, wall * n / frames))
@@ -130,7 +152,8 @@ def run(args):
             cmd = [args.slam, os.path.join(args.data, seq), str(frames), base + ".txt.part",
                    "--times", base + ".times.csv.part", *CONFIGS[config]]
             stderr = open(base + ".log", "w")
-            running[subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=stderr, env=env)] = (
+            running[subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=stderr, env=env,
+                                     preexec_fn=die_with_runner)] = (
                 config, seq, frames, time.monotonic(), stderr)
             log(log_path, f"start {config} {seq} ({frames} frames): {' '.join(cmd)}")
         time.sleep(1)
@@ -138,10 +161,7 @@ def run(args):
             config, seq, frames, start, stderr = running.pop(p)
             stderr.close()
             base = os.path.join(args.out, config, seq)
-            poses = 0
-            if os.path.exists(base + ".txt.part"):
-                with open(base + ".txt.part") as f:
-                    poses = sum(1 for _ in f)
+            poses = pose_count(base + ".txt.part")
             wall = time.monotonic() - start
             if p.returncode == 0 and poses == frames:
                 os.replace(base + ".times.csv.part", base + ".times.csv")
@@ -159,13 +179,16 @@ def score(args):
     from evaluate import KITTI_LENGTHS, SHORT_RUN_LENGTHS, kitti_metric, segment_errors
     from kitti import load_run
 
+    table = sequence_table()
     seqs = sorted(SEQS_LONGEST_FIRST)
     sources = [BASELINE] + [(c, os.path.join(args.out, c)) for c in CONFIGS]
     rows = []
     for config, directory in sources:
+        limit = None if config == BASELINE[0] else args.frames
+        counts = {s: pose_count(os.path.join(directory, f"{s}.txt")) for s in seqs}
         runs = {s: load_run(os.path.join(args.data, s), os.path.join(directory, f"{s}.txt"))
-                for s in seqs if os.path.exists(os.path.join(directory, f"{s}.txt"))}
-        if not runs:
+                for s in seqs if counts[s] == expected_frames(table, s, limit)}
+        if not any(counts.values()):
             continue
         for seq, (gt, est) in runs.items():
             t_err, r_err, _ = kitti_metric(gt, est)
@@ -176,12 +199,15 @@ def score(args):
         segments = [e for gt, est in runs.values() for e in segment_errors(gt, est, KITTI_LENGTHS)]
         if not segments:
             segments = [e for gt, est in runs.values() for e in segment_errors(gt, est, SHORT_RUN_LENGTHS)]
-        missing = [s for s in seqs if s not in runs]
+        missing = [s for s in seqs if counts[s] == 0]
+        short = [f"{s} ({counts[s]}/{expected_frames(table, s, limit)})" for s in seqs if s not in runs and counts[s]]
+        note = "; ".join(([f"missing {' '.join(missing)}"] if missing else []) +
+                         ([f"short {' '.join(short)}"] if short else []))
         segs = np.array(segments)
         rows.append({"config": config, "sequence": "all", "frames": sum(len(e) for _, e in runs.values()),
-                     "t_err_pct": f"{100 * segs[:, 1].mean():.4f}",
-                     "r_err_deg_per_m": f"{np.degrees(segs[:, 2].mean()):.6f}",
-                     "note": f"incomplete, missing {' '.join(missing)}" if missing else ""})
+                     "t_err_pct": f"{100 * segs[:, 1].mean():.4f}" if segments else "",
+                     "r_err_deg_per_m": f"{np.degrees(segs[:, 2].mean()):.6f}" if segments else "",
+                     "note": f"incomplete: {note}" if note else ""})
 
     os.makedirs(args.out, exist_ok=True)
     path = os.path.join(args.out, "summary.csv")
@@ -205,7 +231,8 @@ def main():
     ap.add_argument("--slam", default=os.path.join(ROOT, "build", "Release", "slam"))
     ap.add_argument("--configs", help=f"comma-separated subset of {','.join(CONFIGS)}; run in that fixed order")
     ap.add_argument("--seqs", help="comma-separated subset of 00-10, e.g. 04,03")
-    ap.add_argument("--frames", type=int, help="first N frames of each sequence only, for smoke tests")
+    ap.add_argument("--frames", type=int, help="first N frames of each sequence only, for smoke tests; give score"
+                                               " the same N")
     ap.add_argument("--plan", action="store_true", help="print the queue plan and exit")
     args = ap.parse_args()
     run(args) if args.command == "run" else score(args)
