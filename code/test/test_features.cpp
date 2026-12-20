@@ -57,18 +57,5 @@ int main() {
               << scan.size() << " points." << std::endl;
     CHECK(!sampled_points.empty() && sampled_points.size() <= 900);
 
-    std::cout << "Random sampling the same scan..." << std::endl;
-    std::mt19937 rng(1);
-    const std::vector<Point3D> random_points =
-        selectRandomSamples(scan, map_manager, Eigen::Isometry3d::Identity(), 50, 0.20, rng);
-    CHECK(random_points.size() == 50);
-    for (const Point3D& p : random_points) CHECK(map_manager.hasCloseNeighbor(p.position, 0.20));
-
-    MapManager far_map(1);
-    far_map.addScan({Eigen::Vector3d(1000, 0, 0)});
-    CHECK(selectRandomSamples(scan, far_map, Eigen::Isometry3d::Identity(), 900, 0.20, rng).empty());
-    CHECK(selectRandomSamples(scan, map_manager, Eigen::Isometry3d::Identity(), 10 * scan.size(), 0.20, rng).size() <=
-          scan.size());
-
     return report();
 }

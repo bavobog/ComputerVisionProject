@@ -6,7 +6,6 @@
 #include "Transforms.h"
 
 #include <chrono>
-#include <climits>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -14,16 +13,12 @@
 #include <future>
 #include <iomanip>
 #include <iostream>
-#include <random>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
 namespace {
 
-const int kMapScans = 100; // the paper's n
-const int kSamplesPerList = 100; // the paper's s
-const unsigned kRandomSamplingSeed = 1; // --random-sampling is the same on every run
 const double kOutlierRadius = 0.20;
 const double kFirstStepRadius = 1.0; // about one city-speed step between two 10 Hz scans
 const double kClusterRadius = 0.5; // m, small-object clustering, as in the paper (section III)
@@ -103,22 +98,12 @@ void saveSamples(const std::string& path, const std::vector<Point3D>& rawScan,
         file << p.position.x() << ' ' << p.position.y() << ' ' << p.position.z() << ' ' << stage << ' ' << p.a2d << ' '
              << p.normal.x() << ' ' << p.normal.y() << ' ' << p.normal.z() << '\n';
     };
-    if (labels.empty()) { // --no-object-removal: no ground or small-object labels
-        for (const Point3D& p : scan) write(p, Kept);
-    }
     size_t kept = 0;
-    for (size_t i = 0; i < labels.size(); ++i) {
+    for (size_t i = 0; i < rawScan.size(); ++i) {
         if (labels[i].isSmallObject) write(rawScan[i], SmallObject);
         else write(scan[kept++], labels[i].isGround ? Ground : Kept);
     }
     for (const Point3D& p : samples) write(p, Sample);
-}
-
-// arg as an integer of at least 1, or 0 if it is not one
-int positiveInt(const char* arg) {
-    char* end = nullptr;
-    const long value = std::strtol(arg, &end, 10);
-    return *end == '\0' && value >= 1 && value <= INT_MAX ? static_cast<int>(value) : 0;
 }
 
 } // namespace
@@ -127,18 +112,16 @@ int main(int argc, char** argv) {
     std::vector<std::string> args;
     std::string timesPath, samplesPath;
     int samplesFrame = -1;
-    int mapScans = kMapScans, samplesPerList = kSamplesPerList;
-    bool objectRemoval = true, randomSampling = false;
+    int mapScans = 100, samplesPerList = 100; // the paper's n and s
+    bool objectRemoval = true;
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
-        if (arg == "--map-scans" && i + 1 < argc) {
-            mapScans = positiveInt(argv[++i]);
-        } else if (arg == "--samples-per-list" && i + 1 < argc) {
-            samplesPerList = positiveInt(argv[++i]);
+        if (arg == "--n" && i + 1 < argc) {
+            mapScans = std::atoi(argv[++i]);
+        } else if (arg == "--s" && i + 1 < argc) {
+            samplesPerList = std::atoi(argv[++i]);
         } else if (arg == "--no-object-removal") {
             objectRemoval = false;
-        } else if (arg == "--random-sampling") {
-            randomSampling = true;
         } else if (arg == "--times" && i + 1 < argc) {
             timesPath = argv[++i];
         } else if (arg == "--samples" && i + 2 < argc) {
@@ -149,19 +132,13 @@ int main(int argc, char** argv) {
         }
     }
     const int frames = args.size() >= 2 ? std::atoi(args[1].c_str()) : 0;
-    if ((args.size() != 3 && args.size() != 4) || (!samplesPath.empty() && (samplesFrame < 1 || samplesFrame >= frames)) ||
-        mapScans < 1 || samplesPerList < 1) {
+    if ((args.size() != 3 && args.size() != 4) || (!samplesPath.empty() && (samplesFrame < 1 || samplesFrame >= frames))) {
         std::cerr << "usage: " << argv[0] << " <sequence dir> <frames> <output poses.txt> [cluster radius m, default "
                   << kClusterRadius << "] [--times <out.csv>] [--samples <frame> <out.txt>]\n"
-                  << "       [--map-scans <n>] [--samples-per-list <s>] [--no-object-removal] [--random-sampling]\n"
-                  << "  --times              writes each scan's wall time per stage, in seconds\n"
-                  << "  --samples            writes one frame's scan by stage (ground, small objects, a2D, normals) and the\n"
-                  << "                       matcher's samples, 1 <= frame < frames\n"
-                  << "  --map-scans          the map holds the last n scans (paper's n), default " << kMapScans << "\n"
-                  << "  --samples-per-list   samples from each of the 9 observability lists (paper's s), default "
-                  << kSamplesPerList << "\n"
-                  << "  --no-object-removal  matches every point, without ground detection and small-object removal\n"
-                  << "  --random-sampling    takes 9 s random points near the map instead of the observability lists\n";
+                  << "       [--n <map scans>] [--s <samples per list>] [--no-object-removal]\n"
+                  << "  --times    writes each scan's wall time per stage, in seconds\n"
+                  << "  --samples  writes one frame's scan by stage (ground, small objects, a2D, normals) and the matcher's\n"
+                  << "             samples, 1 <= frame < frames\n";
         return 2;
     }
     const std::string sequenceDir = args[0];
@@ -173,16 +150,11 @@ int main(int argc, char** argv) {
 
     const ImlsMatcher matcher;
     MapManager map(mapScans);
-    std::mt19937 rng(kRandomSamplingSeed);
-    std::vector<Point3D> scan;
-    const auto selectSamples = [&](const Eigen::Isometry3d& guess, double r) {
-        return randomSampling ? selectRandomSamples(scan, map, guess, 9 * static_cast<size_t>(samplesPerList), r, rng)
-                              : selectObservabilitySamples(scan, map, guess, samplesPerList, r);
-    };
     std::vector<Eigen::Isometry3d> poses;
     std::future<void> mapUpdate; // the previous scan's map insert overlaps this scan's preprocessing
 
     SmallObjectRemovalBuffers smallObjectBuffers;
+    std::vector<Point3D> scan;
     std::vector<Point3D> rawScan; // the whole scan, small objects included, which section V adds to the map
     std::vector<ScanTimes> times(frames); // never resized, so each map insert can write its own row
     std::ofstream posesFile = openOutput(args[2]);
@@ -226,9 +198,10 @@ int main(int argc, char** argv) {
                 // so match with a wide radius first
                 ImlsConfig coarse;
                 coarse.r = kFirstStepRadius;
-                guess = ImlsMatcher(coarse).match(map, selectSamples(guess, kFirstStepRadius), guess);
+                guess = ImlsMatcher(coarse).match(
+                    map, selectObservabilitySamples(scan, map, guess, samplesPerList, kFirstStepRadius), guess);
             }
-            const std::vector<Point3D> samples = selectSamples(guess, kOutlierRadius);
+            const std::vector<Point3D> samples = selectObservabilitySamples(scan, map, guess, samplesPerList, kOutlierRadius);
             pose = matcher.match(map, samples, guess);
             time.match = lap(t);
             if (frame == samplesFrame) saveSamples(samplesPath, rawScan, smallObjectBuffers.data, scan, samples);
