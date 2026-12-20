@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <iterator>
 
 void computeNormalsAndPlanarity(std::vector<Point3D>& scan_points, int k_neighbors) {
     const size_t num_points = scan_points.size();
@@ -91,6 +92,23 @@ static std::array<double, 9> computeObservabilityScores(const Point3D& pt) {
     };
 }
 
+// Indices, in increasing order, of the points with a map neighbor within r_outlier_max under
+// predicted_pose: only those can be samples
+static std::vector<size_t> nearMapCandidates(const std::vector<Point3D>& scan_points, const MapManager& map_manager,
+                                             const Eigen::Isometry3d& predicted_pose, double r_outlier_max) {
+    const size_t num_points = scan_points.size();
+    std::vector<char> near_map(num_points);
+    #pragma omp parallel for
+    for (int i = 0; i < static_cast<int>(num_points); ++i) {
+        near_map[i] = map_manager.hasCloseNeighbor(predicted_pose * scan_points[i].position, r_outlier_max);
+    }
+    std::vector<size_t> candidates;
+    for (size_t i = 0; i < num_points; ++i) {
+        if (near_map[i]) candidates.push_back(i);
+    }
+    return candidates;
+}
+
 // Selects up to s_samples_per_list best points from each of the 9 observability lists,
 std::vector<Point3D> selectObservabilitySamples(
     const std::vector<Point3D>& scan_points,
@@ -100,20 +118,11 @@ std::vector<Point3D> selectObservabilitySamples(
 {
     const size_t num_points = scan_points.size();
     std::vector<std::array<double, 9>> all_scores(num_points);
-    std::vector<char> near_map(num_points); // only points with a map neighbor within r_max can be samples
-
-    // Score every point and check whether it has a nearby map neighbor under predicted_pose
     #pragma omp parallel for
     for (int i = 0; i < static_cast<int>(num_points); ++i) {
         all_scores[i] = computeObservabilityScores(scan_points[i]);
-        near_map[i] = map_manager.hasCloseNeighbor(predicted_pose * scan_points[i].position, r_outlier_max);
     }
-
-    // indeces of points which passed outlier filter
-    std::vector<size_t> candidates;
-    for (size_t i = 0; i < num_points; ++i) {
-        if (near_map[i]) candidates.push_back(i);
-    }
+    std::vector<size_t> candidates = nearMapCandidates(scan_points, map_manager, predicted_pose, r_outlier_max);
 
     // The s best candidates of each of the 9 lists
     const size_t s = std::min(s_samples_per_list, candidates.size());
@@ -127,4 +136,16 @@ std::vector<Point3D> selectObservabilitySamples(
     }
 
     return selected_samples;
+}
+
+std::vector<Point3D> selectRandomSamples(const std::vector<Point3D>& scan_points, const MapManager& map_manager,
+                                         const Eigen::Isometry3d& predicted_pose, size_t num_samples,
+                                         double r_outlier_max, std::mt19937& rng) {
+    const std::vector<size_t> candidates = nearMapCandidates(scan_points, map_manager, predicted_pose, r_outlier_max);
+    std::vector<size_t> chosen;
+    std::sample(candidates.begin(), candidates.end(), std::back_inserter(chosen), num_samples, rng);
+    std::vector<Point3D> samples;
+    samples.reserve(chosen.size());
+    for (const size_t i : chosen) samples.push_back(scan_points[i]);
+    return samples;
 }
