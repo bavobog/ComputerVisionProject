@@ -15,7 +15,7 @@ done | xargs -P 3 -L 1 bash -c '
     [[ -f $out ]] && exit 0
     mkdir -p "$(dirname "$out")"
     frames=$(ls data/kitti/$seq/velodyne | wc -l)
-    OMP_NUM_THREADS=5 build/Release/slam data/kitti/$seq "$frames" "$out.part" "$@" > /dev/null && mv "$out.part" "$out" \
+    OMP_NUM_THREADS=5 build/Release/slam data/kitti/$seq "$frames" "$out.part" "$@" > /dev/null 2>&1 && mv "$out.part" "$out" \
         && echo "$(date +%T) $name $seq done" || echo "$(date +%T) $name $seq FAILED"'
 
 # Drift over all segments of 00-10, as in the paper's tables, next to the n = 100, s = 100 baseline
