@@ -3,7 +3,11 @@
 # Poses go to kitti-results/ablations/<config>/<seq>.txt. Rerunning skips finished runs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-for config in "s10 --s 10" "s1000 --s 1000" "n1 --n 1" "n5 --n 5" "n10 --n 10" "noremoval --no-object-removal" "random --random-sampling" "n300 --n 300"; do
+configs=("s10 --s 10" "s1000 --s 1000" "n1 --n 1" "n5 --n 5" "n10 --n 10" "noremoval --no-object-removal" "random --random-sampling" "n300 --n 300")
+# 9eb89af's wall times, measured 3 at a time; s1000 runs slower than that
+awk -F, -v n=${#configs[@]} 'NR > 1 {s += $6} END {printf "about %.1f h for %d configs, from %s\n", s * n / 3 / 3600, n, strftime("%T")}' \
+    kitti-results/table1.csv
+for config in "${configs[@]}"; do
     for seq in 02 00 08 05 09 10 01 06 07 03 04; do echo "$seq $config"; done
 done | xargs -P 3 -L 1 bash -c '
     seq=$0 name=$1; shift
