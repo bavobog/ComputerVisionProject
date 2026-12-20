@@ -13,7 +13,6 @@ bash run.sh
 - Requirements: CMake 3.17 or later, a C++17 compiler with OpenMP, and python3 with numpy and matplotlib (`requirements.txt`).
 - Unit tests: build with CMake and run `ctest` in the build directory.
 - Report figures: `python3 tools/report_figures.py` rewrites `report/figures/` in about 15 min. It needs `build/Release/slam`, from `cmake -S . -B build/Release -DCMAKE_BUILD_TYPE=Release && cmake --build build/Release --target slam`.
-- Hand-in zip: `bash tools/package.sh` writes `dist/imls-slam.zip`, with a `results/` scored and plotted from our 00-10 poses in `kitti-results/fixes/final/`. It needs all scans of 00-10 in `data/`. `run.sh` replaces that `results/` with its own run.
 
 ## Where the paper's sections are in the code
 
