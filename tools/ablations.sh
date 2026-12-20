@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# The paper's n, s and object-removal ablations (section VI-B) on KITTI 00-10, 3 slam runs at a time.
+# The paper's n, s, object-removal and random-sampling ablations (section VI-B) on KITTI 00-10, 3 slam runs at a time.
 # Poses go to kitti-results/ablations/<config>/<seq>.txt. Rerunning skips finished runs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-for config in "s10 --s 10" "s1000 --s 1000" "n1 --n 1" "n5 --n 5" "n10 --n 10" "noremoval --no-object-removal" "n300 --n 300"; do
+for config in "s10 --s 10" "s1000 --s 1000" "n1 --n 1" "n5 --n 5" "n10 --n 10" "noremoval --no-object-removal" "random --random-sampling" "n300 --n 300"; do
     for seq in 02 00 08 05 09 10 01 06 07 03 04; do echo "$seq $config"; done
 done | xargs -P 3 -L 1 bash -c '
     seq=$0 name=$1; shift
