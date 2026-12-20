@@ -3,4 +3,78 @@
 
 \subsection{Quantitative Results}
 
+\begin{table}[h]
+	\centering
+	\begin{tabular}{clcccc}
+		\hline
+		Sequence & Environment & LOAM~\cite{7} & IMLS-SLAM~\cite{1} & Basic & Improved\\
+		\hline
+		0  & Urban         & 0.78\% & 0.50\% & 0.58\% & 0.45\% \\
+		1  & Highway       & 1.43\% & 0.82\% & 0.93\% & 0.52\% \\
+		2  & Urban+Country & 0.92\% & 0.53\% & 0.60\% & 0.58\% \\
+		3  & Country       & 0.86\% & 0.68\% & 0.81\% & 0.60\% \\
+		4  & Country       & 0.71\% & 0.33\% & 0.41\% & 0.23\% \\
+		5  & Urban         & 0.57\% & 0.32\% & 0.33\% & 0.23\% \\
+		6  & Urban         & 0.65\% & 0.33\% & 0.31\% & 0.24\% \\
+		7  & Urban         & 0.63\% & 0.33\% & 0.38\% & 0.31\% \\
+		8  & Urban+Country & 1.12\% & 0.80\% & 0.89\% & 0.81\% \\
+		9  & Urban+Country & 0.77\% & 0.55\% & 0.58\% & 0.42\% \\
+		10 & Urban+Country & 0.79\% & 0.53\% & 0.77\% & 0.73\% \\
+		\hline
+	\end{tabular}
+	\caption{Comparison of translation drift on the KITTI training dataset between LOAM~\cite{7}, the IMLS-SLAM paper~\cite{1} baseline, our basic implementation and our implementation with improvements.}
+	\label{tab:kitti_comparison}
+\end{table}
+
 \subsection{Qualitative Results}
+
+
+\begin{figure}[htbp]
+	\centering
+	\begin{subfigure}[b]{0.48\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{figures_original_paper/sampling3.jpg}
+		\caption{Paper Sampling Strategy}
+		\label{fig:paper_samp}
+	\end{subfigure}
+	\hfill
+	\begin{subfigure}[b]{0.48\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{figures/method_samples.png}
+		\caption{Our Sampling Strategy}
+		\label{fig:our_samp}
+	\end{subfigure}
+	\caption{Qualitative comparison between the sampling strategies.}
+	\label{fig:sampling_comparison}
+\end{figure}
+
+
+// figure 4 from paper seems to be not relevant as it pertains to egomotion compensation which we don't do 
+
+
+
+\begin{figure}[htbp]
+	\centering
+	\begin{subfigure}[b]{0.48\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{figures_original_paper/pc_traj_velo32_lille.jpg}
+		\caption{Trajectory in red and point cloud of the paper's IMLS SLAM in the city of Lille.}
+		\label{fig:paper_traj}
+	\end{subfigure}
+	\hfill
+	\begin{subfigure}[b]{0.48\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{figures/traj_3d.png}
+		\caption{Trajectory and point cloud of our implementation (should make a better one for this)}
+		\label{fig:our_traj}
+	\end{subfigure}
+	\caption{Qualitative comparison between trajectories (different location because the proprietary Lille data).}
+	\label{fig:path_comparison}
+\end{figure}
+
+// should look if we can match perspective of other kitty images more closely 
+
+
+// results with n= 1/5/10/100/(500) scans kept? 
+// results with s = samples/list 10/100/1000
+
