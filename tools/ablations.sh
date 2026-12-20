@@ -17,3 +17,16 @@ done | xargs -P 3 -L 1 bash -c '
     frames=$(ls data/kitti/$seq/velodyne | wc -l)
     OMP_NUM_THREADS=5 build/Release/slam data/kitti/$seq "$frames" "$out.part" "$@" > /dev/null && mv "$out.part" "$out" \
         && echo "$(date +%T) $name $seq done" || echo "$(date +%T) $name $seq FAILED"'
+
+# Drift over all segments of 00-10, as in the paper's tables, next to the n = 100, s = 100 baseline
+python3 - <<'PY'
+import glob, os, sys
+import numpy as np
+sys.path.insert(0, "tools")
+from evaluate import KITTI_LENGTHS, segment_errors
+from kitti import load_run
+for config in ["kitti-results/fixes/slam"] + sorted(glob.glob("kitti-results/ablations/*/")):
+    runs = sorted(glob.glob(os.path.join(config, "*.txt")))
+    seg = np.array([e for run in runs for e in segment_errors(*load_run("data/kitti/" + os.path.basename(run)[:2], run), KITTI_LENGTHS)])
+    print(f"{'baseline' if 'fixes' in config else os.path.basename(config.rstrip('/'))}: {len(runs)}/11 sequences, {100 * seg[:, 1].mean():.3f} %, {np.degrees(seg[:, 2].mean()):.4f} deg/m")
+PY
