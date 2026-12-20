@@ -5,6 +5,7 @@
 #include "SmallObjectRemoval.h"
 #include "Transforms.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -13,20 +14,32 @@
 #include <future>
 #include <iomanip>
 #include <iostream>
+#include <random>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
 namespace {
 
-const int kMapScans = 100;
-const int kSamplesPerList = 100;
 const double kOutlierRadius = 0.20;
 const double kFirstStepRadius = 1.0; // about one city-speed step between two 10 Hz scans
 const double kClusterRadius = 0.5; // m, small-object clustering, as in the paper (section III)
 // rad. The paper's KITTI calibration (section VI-B) is 0.22 deg; at 0.18 deg the pitch drift per metre is near zero
 // on every recording day (README, Differences from the paper)
 const double kVerticalAngleCorrection = 0.18 * M_PI / 180.0;
+
+// The paper's random sampling (Table III): count random scan points with a map point within r
+std::vector<Point3D> randomSamples(std::vector<Point3D> scan, const MapManager& map, const Eigen::Isometry3d& guess,
+                                   size_t count, double r) {
+    static std::mt19937 rng(1);
+    std::shuffle(scan.begin(), scan.end(), rng);
+    std::vector<Point3D> samples;
+    for (const Point3D& p : scan) {
+        if (samples.size() == count) break;
+        if (map.hasCloseNeighbor(guess * p.position, r)) samples.push_back(p);
+    }
+    return samples;
+}
 
 // KITTI's scans have every beam too low.
 // Raises each point by kVerticalAngleCorrection as seen from the sensor.
@@ -114,9 +127,19 @@ int main(int argc, char** argv) {
     std::vector<std::string> args;
     std::string timesPath, samplesPath;
     int samplesFrame = -1;
+    int mapScans = 100, samplesPerList = 100; // the paper's n and s
+    bool objectRemoval = true, randomSampling = false;
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
-        if (arg == "--times" && i + 1 < argc) {
+        if (arg == "--n" && i + 1 < argc) {
+            mapScans = std::atoi(argv[++i]);
+        } else if (arg == "--s" && i + 1 < argc) {
+            samplesPerList = std::atoi(argv[++i]);
+        } else if (arg == "--no-object-removal") {
+            objectRemoval = false;
+        } else if (arg == "--random-sampling") {
+            randomSampling = true;
+        } else if (arg == "--times" && i + 1 < argc) {
             timesPath = argv[++i];
         } else if (arg == "--samples" && i + 2 < argc) {
             samplesFrame = std::atoi(argv[++i]);
@@ -129,6 +152,7 @@ int main(int argc, char** argv) {
     if ((args.size() != 3 && args.size() != 4) || (!samplesPath.empty() && (samplesFrame < 1 || samplesFrame >= frames))) {
         std::cerr << "usage: " << argv[0] << " <sequence dir> <frames> <output poses.txt> [cluster radius m, default "
                   << kClusterRadius << "] [--times <out.csv>] [--samples <frame> <out.txt>]\n"
+                  << "       [--n <map scans>] [--s <samples per list>] [--no-object-removal] [--random-sampling]\n"
                   << "  --times    writes each scan's wall time per stage, in seconds\n"
                   << "  --samples  writes one frame's scan by stage (ground, small objects, a2D, normals) and the matcher's\n"
                   << "             samples, 1 <= frame < frames\n";
@@ -142,7 +166,7 @@ int main(int argc, char** argv) {
     }
 
     const ImlsMatcher matcher;
-    MapManager map(kMapScans);
+    MapManager map(mapScans);
     std::vector<Eigen::Isometry3d> poses;
     std::future<void> mapUpdate; // the previous scan's map insert overlaps this scan's preprocessing
 
@@ -169,9 +193,11 @@ int main(int argc, char** argv) {
         correctVerticalAngle(scan);
         rawScan = scan;
         time.load = lap(t);
-        const ScanPointCloudAdaptor adaptor{scan};
-        const ScanKDTree tree(3, adaptor);
-        removeSmallObjects(scan, tree, clusterRadius, smallObjectBuffers);
+        if (objectRemoval) {
+            const ScanPointCloudAdaptor adaptor{scan};
+            const ScanKDTree tree(3, adaptor);
+            removeSmallObjects(scan, tree, clusterRadius, smallObjectBuffers);
+        }
         time.ground = lap(t);
         computeNormalsAndPlanarity(scan);
         time.normals = lap(t);
@@ -190,9 +216,11 @@ int main(int argc, char** argv) {
                 ImlsConfig coarse;
                 coarse.r = kFirstStepRadius;
                 guess = ImlsMatcher(coarse).match(
-                    map, selectObservabilitySamples(scan, map, guess, kSamplesPerList, kFirstStepRadius), guess);
+                    map, selectObservabilitySamples(scan, map, guess, samplesPerList, kFirstStepRadius), guess);
             }
-            const std::vector<Point3D> samples = selectObservabilitySamples(scan, map, guess, kSamplesPerList, kOutlierRadius);
+            const std::vector<Point3D> samples = randomSampling
+                ? randomSamples(scan, map, guess, 9 * samplesPerList, kOutlierRadius)
+                : selectObservabilitySamples(scan, map, guess, samplesPerList, kOutlierRadius);
             pose = matcher.match(map, samples, guess);
             time.match = lap(t);
             if (frame == samplesFrame) saveSamples(samplesPath, rawScan, smallObjectBuffers.data, scan, samples);
