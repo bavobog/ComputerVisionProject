@@ -9,6 +9,8 @@ bash run.sh
 
 `run.sh` builds `slam`, downloads the first 100 scans of KITTI sequence 00 into `data/`, runs `slam` and `tools/postprocess.py`, and scores the result. It writes the poses, `metrics.csv`, plots in `figures/` and the wall times in `run_info.txt` to a fresh `results/`. On a Ryzen 7 7800X3D (16 threads) it takes about 35 s, 27 s of it in `slam`. The first run also downloads about 190 MB.
 
+Expected output: `results/metrics.csv` holds `00,100,10-80,2.4802,0.018001`, that is 2.48 % and 0.0180 deg/m. 100 frames are about 82 m, too short for KITTI's 100-800 m segments, so `tools/evaluate.py` scores 10-80 m segments, and these numbers are not comparable with the 00-10 table below.
+
 - Other sequences and lengths: `SEQUENCES="00 05" FRAMES=200 bash run.sh`. `FRAMES=5000` runs whole sequences.
 - Requirements: CMake 3.17 or later, a C++17 compiler with OpenMP, and python3 with numpy and matplotlib (`requirements.txt`).
 - Unit tests: build with CMake and run `ctest` in the build directory.
