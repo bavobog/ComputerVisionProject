@@ -7,7 +7,7 @@
 	\centering
 	\begin{tabular}{clcccc}
 		\hline
-		Sequence & Environment & LOAM~\cite{7} & IMLS-SLAM~\cite{1} & Basic & Improved\\
+		Sequence & Environment & LOAM~\cite{7} & IMLS-SLAM~\cite{imls-slam-paper} & Basic & Improved\\
 		\hline
 		0  & Urban         & 0.78\% & 0.50\% & 0.58\% & 0.45\% \\
 		1  & Highway       & 1.43\% & 0.82\% & 0.93\% & 0.52\% \\
@@ -22,9 +22,72 @@
 		10 & Urban+Country & 0.79\% & 0.53\% & 0.77\% & 0.73\% \\
 		\hline
 	\end{tabular}
-	\caption{Comparison of translation drift on the KITTI training dataset between LOAM~\cite{7}, the IMLS-SLAM paper~\cite{1} baseline, our basic implementation and our implementation with improvements.}
+	\caption{Comparison of translation drift on the KITTI training dataset between LOAM~\cite{7}, the IMLS-SLAM~\cite{imls-slam-paper} paper baseline, our basic implementation and our implementation with improvements~\label{improved}.}
 	\label{tab:kitti_comparison}
 \end{table}
+
+\begin{table}[H]
+	\centering
+	\begin{tabular}{lcc}
+		\hline
+		Object removal & IMLS-SLAM~\cite{imls-slam-paper} & Ours \\
+		\hline
+		Without & 0.58\% & 0.53\% \\
+		With & 0.55\% & 0.52\% \\
+		\hline
+	\end{tabular}
+	\caption{Importance of dynamic object removal of a scan on the KITTI training dataset, compared between the IMLS-SLAM~\cite{imls-slam-paper} paper and our improved implementation~\ref{improved}.} 	
+	\label{tab:object_removal}
+\end{table}
+
+\begin{table}[H]
+	\centering
+	\begin{tabular}{lcc}
+		\hline
+		Sampling strategy & IMLS-SLAM~\cite{imls-slam-paper} & Ours \\
+		\hline
+		Random sampling & 0.64\% & 0.66\% \\
+		Our sampling & 0.55\% & 0.52\% \\
+		\hline
+	\end{tabular}
+	\caption{Importance of sampling strategy of a scan on the KITTI training dataset, compared between the IMLS-SLAM~\cite{imls-slam-paper} paper and our improved implementation~\ref{improved}.}
+	\label{tab:sampling}
+\end{table}
+
+\begin{table}[H]
+	\centering
+	\begin{tabular}{lcc}
+		\hline
+		Parameter $n$ & IMLS-SLAM~\cite{imls-slam-paper} & Ours \\
+		\hline
+		$n = 1$ scan & 1.41\% & 1.48\% \\
+		$n = 5$ scans & 0.58\% & 0.69\% \\
+		$n = 10$ scans & 0.56\% & 0.57\% \\
+		$n = 100$ scans & 0.55\% & 0.52\% \\
+		$n = 300$ scans & -- & 0.52\% \\
+		\hline
+	\end{tabular}
+	\caption{Importance of the parameter n, last scans kept as model on the KITTI training dataset, compared between the IMLS-SLAM~\cite{imls-slam-paper} paper and our improved implementation~\ref{improved}. }
+	\label{tab:param_n}
+\end{table}
+
+\begin{table}[H]
+	\centering
+	\begin{tabular}{lcc}
+		\hline
+		Parameter $s$ & IMLS-SLAM~\cite{imls-slam-paper} & Ours \\
+		\hline
+		$s = 10$ samples/list & 0.79\% & 0.98\% \\
+		$s = 100$ samples/list & 0.55\% & 0.52\% \\
+		$s = 1000$ samples/list & 0.57\% & 0.55\% \\
+		\hline
+	\end{tabular}
+	\caption{Importance of the parameter s, the number of samples for the matching part on the KITTI training dataset, compared between the IMLS-SLAM~\cite{imls-slam-paper} paper and our improved implementation~\ref{improved}.}
+	\label{tab:param_s}
+\end{table}
+
+
+
 
 \subsection{Qualitative Results}
 
@@ -49,91 +112,60 @@
 \end{figure}
 
 
-// figure 4 from paper seems to be not relevant as it pertains to egomotion compensation which we don't do 
-
-
 
 \begin{figure}[htbp]
 	\centering
 	\begin{subfigure}[b]{0.48\textwidth}
 		\centering
 		\includegraphics[width=\textwidth]{figures_original_paper/pc_traj_velo32_lille.jpg}
-		\caption{Trajectory in red and point cloud of the paper's IMLS SLAM in the city of Lille.}
+		\caption{Trajectory in red and point cloud of the paper's IMLS SLAM~\cite{imls-slam-paper} in the city of Lille.}
 		\label{fig:paper_traj}
 	\end{subfigure}
 	\hfill
 	\begin{subfigure}[b]{0.48\textwidth}
 		\centering
-		\includegraphics[width=\textwidth]{figures/traj_3d.png}
-		\caption{Trajectory and point cloud of our implementation (should make a better one for this)}
+		\includegraphics[width=\textwidth]{figures/loop_06.png}
+		\caption{Trajectory and point cloud of our implementation.}
 		\label{fig:our_traj}
 	\end{subfigure}
-	\caption{Qualitative comparison between trajectories (different location because the proprietary Lille data).}
+	\caption{Qualitative comparison between trajectories, location is different because we did not have access to the Lille scan data, thus we compare with a similar turn in the KITTI dataset (sequence 6).}
 	\label{fig:path_comparison}
 \end{figure}
 
-// should look if we can match perspective of other kitty images more closely 
-
-
-// results with n= 1/5/10/100/(500) scans kept? 
-// results with s = samples/list 10/100/1000
-
-\begin{table}[H]
+\begin{figure}[htbp]
 	\centering
-	\begin{tabular}{lcc}
-		\hline
-		Object removal & IMLS-SLAM~\cite{1} & Ours \\
-		\hline
-		Without & 0.58\% & 0.53\% \\
-		With & 0.55\% & 0.52\% \\
-		\hline
-	\end{tabular}
-	\caption{}
-	\label{tab:object_removal}
-\end{table}
+	\begin{subfigure}[b]{0.48\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{figures_original_paper/kitti_sequence_0.jpg}
+		\caption{IMLS-SLAM~\cite{imls-slam-paper}}
+		\label{fig:pc0_paper}
+	\end{subfigure}
+	\hfill
+	\begin{subfigure}[b]{0.48\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{figures/paper_view_00.png}
+		\caption{Our implementation}
+		\label{fig:pc0_ours}
+	\end{subfigure}
+	\caption{Qualitative comparison between Point clouds generated from sequence 0 of the KITTI training dataset with the LiDAR odometry, from the IMLS-SLAM~\cite{imls-slam-paper} and our implementation.}
+	\label{fig:pc-comparison-1}
+\end{figure}
 
-\begin{table}[H]
+\begin{figure}[htbp]
 	\centering
-	\begin{tabular}{lcc}
-		\hline
-		Sampling strategy & IMLS-SLAM~\cite{1} & Ours \\
-		\hline
-		Random sampling & 0.64\% & 0.66\% \\
-		Our sampling & 0.55\% & 0.52\% \\
-		\hline
-	\end{tabular}
-	\caption{}
-	\label{tab:sampling}
-\end{table}
-
-\begin{table}[H]
-	\centering
-	\begin{tabular}{lcc}
-		\hline
-		Parameter $n$ & IMLS-SLAM~\cite{1} & Ours \\
-		\hline
-		$n = 1$ scan & 1.41\% & 1.48\% \\
-		$n = 5$ scans & 0.58\% & 0.69\% \\
-		$n = 10$ scans & 0.56\% & 0.57\% \\
-		$n = 100$ scans & 0.55\% & 0.52\% \\
-		$n = 300$ scans & -- & 0.52\% \\
-		\hline
-	\end{tabular}
-	\caption{}
-	\label{tab:param_n}
-\end{table}
-
-\begin{table}[H]
-	\centering
-	\begin{tabular}{lcc}
-		\hline
-		Parameter $s$ & IMLS-SLAM~\cite{1} & Ours \\
-		\hline
-		$s = 10$ samples/list & 0.79\% & 0.98\% \\
-		$s = 100$ samples/list & 0.55\% & 0.52\% \\
-		$s = 1000$ samples/list & 0.57\% & 0.55\% \\
-		\hline
-	\end{tabular}
-	\caption{}
-	\label{tab:param_s}
-\end{table}
+	\begin{subfigure}[b]{0.48\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{figures_original_paper/kitti_sequence_6.jpg}
+		\caption{IMLS-SLAM~\cite{imls-slam-paper}}
+		\label{fig:pc6_paper}
+	\end{subfigure}
+	\hfill
+	\begin{subfigure}[b]{0.48\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{figures/paper_view_06.png}
+		\caption{Our implementation}
+		\label{fig:pc6_ours}
+	\end{subfigure}
+	\caption{Qualitative comparison between Point clouds generated from sequence 6 of the KITTI training dataset with the LiDAR odometry, from the IMLS-SLAM~\cite{imls-slam-paper} and our implementation.}
+	\label{fig:pc-comparison-2}
+\end{figure}

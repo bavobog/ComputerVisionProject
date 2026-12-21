@@ -1,0 +1,12 @@
+\begin{thebibliography}{1}
+
+\bibitem{7}
+J.~Zhang and S.~Singh, ``Low-drift and real-time lidar odometry and mapping,''
+  {\em Autonomous Robots}, vol.~41, pp.~401--416, 02 2017.
+
+\bibitem{imls-slam-paper}
+J.-E. Deschaud, ``Imls-slam: Scan-to-model matching based on 3d data,'' in {\em
+  2018 IEEE International Conference on Robotics and Automation (ICRA)},
+  pp.~2480--2485, 2018.
+
+\end{thebibliography}

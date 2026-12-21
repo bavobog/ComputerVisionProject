@@ -1,2 +1,22 @@
 \section{Discussion}
 \label{sec:Discussion}
+
+In this section, we discuss the results of our testing and reason about what caused any differences from the original paper.
+
+\subsection{Quantitative}
+
+\subsubsection{Translation drift}
+When comparing the translation drift between IMLS-SLAM~\cite{imls-slam-paper} and our basic implementation (implemented closely following the paper's description), we obtain comparable, albeit slightly worse, results on most of the KITTI dataset, achieving a better score only on sequence~6. We are unsure of the exact cause of this gap, but suspect it stems from an accumulation of small, underspecified implementation differences. Tuning the pitch calibration significantly reduced the gap, and adding the further adjustments detailed in Section~\ref{sec:diff-og} brought our mean drift down, outperforming the paper on every sequence except sequences~2, 8, and~10. Notably, all three sequences where our improved implementation trails the paper are mixed urban+country environments (though we did outperform the paper on sequence~9), which may indicate a sensitivity to mixed-environment transitions.
+
+\subsubsection{Object removal, sampling strategy, and parameter tuning}
+In Tables~\ref{tab:object_removal}, \ref{tab:sampling}, \ref{tab:param_n}, and~\ref{tab:param_s}, we evaluate the impact of dynamic object removal, sampling strategy, and key parameters on translation drift. All results follow the same trends as in the original paper. We also tested an additional window size of $n=300$ scans in the model, which yielded no further improvement over $n=100$ (where the paper stopped).
+
+\subsection{Qualitative}
+This subsection will be a qualitative assessment of the results of our implementation. 
+
+\subsubsection{Sampling strategy}
+Figure~\ref{fig:sampling_comparison} shows the different points which get selected in the observability sampling step~\ref{sec:Algorithm}. While no 1/1 comparison was possible because the location used for the paper's graphic was unspecified (we suspect it was also from their own Lille data), we compared a similar location. We observe that our implementation also see points far from the sensor being selected for the rotational lock and planar points (on the walls) for better matching. 
+
+\subsubsection{Trajectory}
+Figure~\ref{fig:path_comparison} shows a comparison between scans with the sensor trajectory. Again we had to use a different location. We see a 
+

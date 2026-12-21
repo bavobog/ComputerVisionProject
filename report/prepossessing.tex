@@ -26,7 +26,7 @@ The weights are based on the distance of the neighbours to the point as follows:
 	\label{weights}
 \end{equation}
 
-Where $r$ is the radius of the neighborhood so this corresponds to the distance of the furthest neighbour and $r_i$ the distance of neighbour $i$ to the point. This gives neighbours closer to the point a larger influence on the estimated normal.
+Where $r$ is the radius of the neighbourhood so this corresponds to the distance of the furthest neighbour and $r_i$ the distance of neighbour $i$ to the point. This gives neighbours closer to the point a larger influence on the estimated normal.
 
 
 The weighted covariance matrix can then be calculated again using the weights as defined in \ref{weights}:
@@ -115,8 +115,8 @@ To improve the computational efficiency, memory is reused as much as possible fo
 
 
 \subsubsection{Normals and planarity}
-After the !previous steps!, we compute the surface normals and a local planarity score for each remaining point using \texttt{computeNormalsAndPlanarity} in \texttt{FeatureExtractor.cpp}. 
-We start by building a k-d tree over the filtered scan to efficiently query each point's $k$ (default $10$) nearest neighbors. For each point, we compute the neighborhood centroid and perform PCA\footnote{Principal component analysis} by constructing the covariance matrix and computing its eigendecomposition. The eigenvectors of this matrix represent the principal axes of the neighborhood, and each eigenvalue represents the variance along that axis. We select the eigenvector corresponding to the smallest eigenvalue as the surface normal.
+After the ground detection and small object removal, we compute the surface normals and a local planarity score for each remaining point using \texttt{computeNormalsAndPlanarity} in \texttt{FeatureExtractor.cpp}. 
+We start by building a k-d tree over the filtered scan to efficiently query each point's $k$ (default $10$) nearest neighbours. For each point, we compute the neighbourhood centroid and perform PCA\footnote{Principal component analysis} by constructing the covariance matrix and computing its eigendecomposition. The eigenvectors of this matrix represent the principal axes of the neighbourhood, and each eigenvalue represents the variance along that axis. We select the eigenvector corresponding to the smallest eigenvalue as the surface normal.
 
 Because PCA leaves the sign of this vector ambiguous, and the signed observability lists require all normals to face toward the sensor origin, the sign is flipped whenever it is needed. 
 We then compute the planarity scalar using the formula:
