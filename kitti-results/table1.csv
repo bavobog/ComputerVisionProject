@@ -1,4 +1,4 @@
-sequence,frames,paper_t_err_pct,9eb89af_t_err_pct,9eb89af_r_err_deg_per_m,9eb89af_wall_s,fixes_t_err_pct,fixes_r_err_deg_per_m
+sequence,frames,paper_t_err_pct,basic_t_err_pct,basic_r_err_deg_per_m,basic_wall_s,improved_t_err_pct,improved_r_err_deg_per_m
 00,4541,0.50,0.5829,0.002201,1743.5,0.4520,0.001588
 01,1101,0.82,0.9299,0.001657,364.9,0.5154,0.001220
 02,4661,0.53,0.5958,0.001922,1816.4,0.5822,0.001316
