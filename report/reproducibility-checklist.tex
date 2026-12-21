@@ -8,7 +8,7 @@
 
         \item[Environment.] \texttt{requirements.txt} lists numpy and matplotlib, and the build needs CMake 3.17 or later and a C++17 compiler with OpenMP. CMake installs Eigen 3.4.0 in case it is not installed.
 
-        \item[Run instructions.] \texttt{bash run.sh} downloads KITTI sequence 04 into \texttt{data/}, runs the algorithm and post-processing, and evaluates the result. Other sequences: \texttt{SEQUENCES="00 05" bash run.sh}.
+        \item[Run instructions.] \texttt{bash run.sh} builds \texttt{slam}, downloads all 271 scans of KITTI sequence 04 (the shortest of 00--10, about 0.5\,GB) into \texttt{data/}, runs the algorithm and post-processing, and evaluates the result. The poses are written to \texttt{results/poses/} and the scores to \texttt{results/metrics.csv}. \texttt{SEQUENCES="00 05" FRAMES=200 bash run.sh} runs the first 200 frames of 00 and 05. Leave out \texttt{FRAMES} to run whole sequences; only whole sequences match the Results table. \texttt{python3 tools/report\_figures.py --slam build/run/slam} makes the report figures (about 15 min, needs KITTI 00--10 in \texttt{data/}).
 
         \item[Random seeds.] No random number generation, thus no seeds.
 
