@@ -78,3 +78,62 @@
 // results with n= 1/5/10/100/(500) scans kept? 
 // results with s = samples/list 10/100/1000
 
+\begin{table}[H]
+	\centering
+	\begin{tabular}{lcc}
+		\hline
+		Object removal & IMLS-SLAM~\cite{1} & Ours \\
+		\hline
+		Without & 0.58\% & 0.53\% \\
+		With & 0.55\% & 0.52\% \\
+		\hline
+	\end{tabular}
+	\caption{}
+	\label{tab:object_removal}
+\end{table}
+
+\begin{table}[H]
+	\centering
+	\begin{tabular}{lcc}
+		\hline
+		Sampling strategy & IMLS-SLAM~\cite{1} & Ours \\
+		\hline
+		Random sampling & 0.64\% & 0.66\% \\
+		Our sampling & 0.55\% & 0.52\% \\
+		\hline
+	\end{tabular}
+	\caption{}
+	\label{tab:sampling}
+\end{table}
+
+\begin{table}[H]
+	\centering
+	\begin{tabular}{lcc}
+		\hline
+		Parameter $n$ & IMLS-SLAM~\cite{1} & Ours \\
+		\hline
+		$n = 1$ scan & 1.41\% & 1.48\% \\
+		$n = 5$ scans & 0.58\% & 0.69\% \\
+		$n = 10$ scans & 0.56\% & 0.57\% \\
+		$n = 100$ scans & 0.55\% & 0.52\% \\
+		$n = 300$ scans & -- & 0.52\% \\
+		\hline
+	\end{tabular}
+	\caption{}
+	\label{tab:param_n}
+\end{table}
+
+\begin{table}[H]
+	\centering
+	\begin{tabular}{lcc}
+		\hline
+		Parameter $s$ & IMLS-SLAM~\cite{1} & Ours \\
+		\hline
+		$s = 10$ samples/list & 0.79\% & 0.98\% \\
+		$s = 100$ samples/list & 0.55\% & 0.52\% \\
+		$s = 1000$ samples/list & 0.57\% & 0.55\% \\
+		\hline
+	\end{tabular}
+	\caption{}
+	\label{tab:param_s}
+\end{table}
