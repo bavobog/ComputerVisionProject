@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 configs=("s10 --s 10" "s1000 --s 1000" "n1 --n 1" "n5 --n 5" "n10 --n 10" "noremoval --no-object-removal" "random --random-sampling" "n300 --n 300")
-# 9eb89af's wall times, measured 3 at a time; s1000 runs slower than that
+# the Basic run's wall times, measured 3 at a time; s1000 runs slower than that
 awk -F, -v n=${#configs[@]} 'NR > 1 {s += $6} END {printf "about %.1f h for %d configs, from %s\n", s * n / 3 / 3600, n, strftime("%T")}' \
     kitti-results/table1.csv
 for config in "${configs[@]}"; do
@@ -25,8 +25,8 @@ import numpy as np
 sys.path.insert(0, "tools")
 from evaluate import KITTI_LENGTHS, segment_errors
 from kitti import load_run
-for config in ["kitti-results/fixes/slam"] + sorted(glob.glob("kitti-results/ablations/*/")):
+for config in ["kitti-results/improved/slam"] + sorted(glob.glob("kitti-results/ablations/*/")):
     runs = sorted(glob.glob(os.path.join(config, "*.txt")))
     seg = np.array([e for run in runs for e in segment_errors(*load_run("data/kitti/" + os.path.basename(run)[:2], run), KITTI_LENGTHS)])
-    print(f"{'baseline' if 'fixes' in config else os.path.basename(config.rstrip('/'))}: {len(runs)}/11 sequences, {100 * seg[:, 1].mean():.3f} %, {np.degrees(seg[:, 2].mean()):.4f} deg/m")
+    print(f"{'baseline' if 'improved' in config else os.path.basename(config.rstrip('/'))}: {len(runs)}/11 sequences, {100 * seg[:, 1].mean():.3f} %, {np.degrees(seg[:, 2].mean()):.4f} deg/m")
 PY
