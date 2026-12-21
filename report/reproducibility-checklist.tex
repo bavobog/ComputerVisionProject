@@ -1,2 +1,16 @@
 \section{Reproducibility Checklist}
 \label{sec:reproducibilty}
+
+\begin{description}
+        \item[Code.] The source of \texttt{slam} is in \texttt{code/} (C++17) and builds with \texttt{CMakeLists.txt}, and the Python tools for post-processing and scoring are in \texttt{tools/}. \texttt{README.md} provides a code map for each section of the paper.
+
+        \item[Data.] \texttt{tools/fetch\_kitti.py} downloads the KITTI data into \texttt{data/kitti/}. \texttt{data/README-data.txt} documents instructions and additional information.
+
+        \item[Environment.] \texttt{requirements.txt} lists numpy and matplotlib, and the build needs CMake 3.17 or later and a C++17 compiler with OpenMP. CMake installs Eigen 3.4.0 in case it is not installed.
+
+        \item[Run instructions.] \texttt{bash run.sh} downloads KITTI sequence 04 into \texttt{data/}, runs the algorithm and post-processing, and evaluates the result. Other sequences: \texttt{SEQUENCES="00 05" bash run.sh}.
+
+        \item[Random seeds.] No random number generation, thus no seeds.
+
+        \item[Expected outputs.] Expected results are recorded in the Improved column of the Results section in the \texttt{README.md}.
+\end{description}
