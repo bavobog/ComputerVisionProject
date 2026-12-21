@@ -40,7 +40,7 @@ The \texttt{MapManager} also supports radius queries, such as checking whether a
 
 The basic loop is implemented by \texttt{ImlsMatcher::match}, which takes the model, the sampled points of the current scan, and the guessed pose. In each iteration, each point is first projected onto the model. The \texttt{projectPoint} function may return no correspondence, so the vector containing all projected points is then compacted into another vector. The projection of the points is multithreaded, so care must be taken to compact deterministically for reproducibility, hence the additional vector. The maximum number of iterations for this loop is chosen to be 20 in accordance with the paper, but the loop may exit early when an insufficient number of correspondences is found. This minimum is set to 6, the minimum number of equations needed to solve for our 6 degrees of freedom (3 translations + 3 rotations).
 
-\paragraph{Projecting points onto the model}
+\subsubsection{Projecting points onto the model}
 The \texttt{ImlsMatcher::projectPoint} function takes the model and a point \texttt{query}. The function will attempt to find a fitting target point and normal on the model and return it as a correspondence. To do so, all points of the model within radius $r = 0.20$\,m of the query point are considered. Each of the selected points $p_i$ is weighted according to its difference $d_i = p_i - q$ from the query point $q$ as
 \[
 w_i = \exp\left(-\frac{\|d_i\|^2}{h^2}\right), \qquad h = 0.06\,\mathrm{m},
@@ -56,6 +56,18 @@ I = \frac{\sum_{i} w_i \, \vec{n} \cdot (q - p_i)}{\sum_{i} w_i}, \qquad q' = q 
 \]
 where $q$ is the query point, $p_i$ its neighbors, $\vec{n}$ the normal, $I$ the distance from $q$ to the surface along the normal $\vec{n}$, and $q'$ the target point returned in the correspondence.
 
-\paragraph{Pose update}
+\subsubsection{Pose update}
 
+The last step is to compute the rigid body transformation which best aligns the sampled scan points with their projected target planes. 
+
+To achieve this we start by calculating the centroid of the source points and situate the source points relative to this center. This keeps the matrix well-conditioned even when the sensor is far away from world origin.
+
+We then create the 6×6 normal matrix $A^\top A$ and the 6×1 vector $A^\top b$, and populate them by accumulating each correspondence's linearized point-to-plane constraint (rotation and translation against the signed distance to the target plane).
+
+Next we use eigendecomposition to separate the $A^\top A$ matrix into the different orthogonal directions (and strengths). 
+Small eigenvalues are thresholded to avoid them amplifying noise. 
+
+The $A^\top b$ vector is projected into the eigenvector basis and the components are scaled by their eigenvalues this is rotated back into the original space to get the centered transform matrix. 
+
+We then convert the centered transform back to the world transform by taking the angle rotation values and convert them to a rotation matrix with \texttt{Eigen::AngleAxisd}. Lastly we convert the translation values and undo the center-shift to get them back into the world reference frame. 
 

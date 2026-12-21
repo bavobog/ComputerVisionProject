@@ -12,11 +12,12 @@ When comparing the translation drift between IMLS-SLAM~\cite{imls-slam-paper} an
 In Tables~\ref{tab:object_removal}, \ref{tab:sampling}, \ref{tab:param_n}, and~\ref{tab:param_s}, we evaluate the impact of dynamic object removal, sampling strategy, and key parameters on translation drift. All results follow the same trends as in the original paper. We also tested an additional window size of $n=300$ scans in the model, which yielded no further improvement over $n=100$ (where the paper stopped).
 
 \subsection{Qualitative}
-This subsection will be a qualitative assessment of the results of our implementation. 
 
 \subsubsection{Sampling strategy}
-Figure~\ref{fig:sampling_comparison} shows the different points which get selected in the observability sampling step~\ref{sec:Algorithm}. While no 1/1 comparison was possible because the location used for the paper's graphic was unspecified (we suspect it was also from their own Lille data), we compared a similar location. We observe that our implementation also see points far from the sensor being selected for the rotational lock and planar points (on the walls) for better matching. 
+Figure~\ref{fig:sampling_comparison} shows the points selected in the observability sampling step (Section~\ref{sec:Algorithm}). While no 1-to-1 comparison was possible because the location used for the paper's graphic was unspecified (we suspect it was also from their Lille data), we compared a similar location. We observe that our implementation also sees points far from the sensor selected for rotational lock and planar points on walls for better matching.
 
 \subsubsection{Trajectory}
-Figure~\ref{fig:path_comparison} shows a comparison between scans with the sensor trajectory. Again we had to use a different location. We see a 
+Figure~\ref{fig:path_comparison} shows a comparison between scans with the sensor trajectory. Again, we had to use a different location. We see a similar scan, with some variances due to visualization details that were not provided, making an exact match impossible. Overall, our output produces a similarly detailed map with a comparable trajectory.
 
+\subsubsection{Point clouds}
+Figures~\ref{fig:pc-comparison-1} and~\ref{fig:pc-comparison-2} show the point clouds generated from the KITTI dataset with our LiDAR odometry compared to the paper's images. These were rendered from close to the same viewpoints, and the resulting point clouds are similarly detailed. In Figure~\ref{fig:pc-comparison-2}, our implementation appears slightly more smeared out (e.g., tree trunks appearing thicker), which we suspect is due to differences in the visualization method and voxel downsampling, as our quantitative translation drift for that sequence was actually better than the paper's (0.24\% vs.\ 0.33\%).
