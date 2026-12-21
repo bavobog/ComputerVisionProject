@@ -33,3 +33,29 @@ To store a new scan $S_i$, we loop over all of its points and insert each one in
 Scans are added until the window is full, after which inserting a new scan triggers the eviction of the oldest stored scan. Upon eviction, we iterate over all cell keys recorded for this, oldest scan and evict the oldest point from each referenced cell. Each cell stores its points in a vector alongside an index pointing to the first live (non-evicted) point. Evicting a point simply increments this index, once all points in a cell are evicted, the cell is removed from the hash map, and once a significant portion of a cell's points are evicted, the vector is compacted to retain only live points.
 
 The \texttt{MapManager} also supports radius queries, such as checking whether a point $x_i$ has any neighbours within $r = 0.2 m$ (used by the outlier filter in observability-based sampling). To find candidate neighbors, the query coordinates $(x, y, z)$ are expanded by $\pm r$ to form a cubic search window. Every non-empty cell overlapping this window is visited, and its live points are checked against the query point; \texttt{hasCloseNeighbor} returns \texttt{true} as soon as a point within distance $r$ is found, and \texttt{false} otherwise.
+
+
+\subsubsection{Scan-to-model matching}
+\label{sec:matching}
+
+The basic loop is implemented by \texttt{ImlsMatcher::match}, which takes the model, the sampled points of the current scan, and the guessed pose. In each iteration, each point is first projected onto the model. The \texttt{projectPoint} function may return no correspondence, so the vector containing all projected points is then compacted into another vector. The projection of the points is multithreaded, so care must be taken to compact deterministically for reproducibility, hence the additional vector. The maximum number of iterations for this loop is chosen to be 20 in accordance with the paper, but the loop may exit early when an insufficient number of correspondences is found. This minimum is set to 6, the minimum number of equations needed to solve for our 6 degrees of freedom (3 translations + 3 rotations).
+
+\paragraph{Projecting points onto the model}
+The \texttt{ImlsMatcher::projectPoint} function takes the model and a point \texttt{query}. The function will attempt to find a fitting target point and normal on the model and return it as a correspondence. To do so, all points of the model within radius $r = 0.20$\,m of the query point are considered. Each of the selected points $p_i$ is weighted according to its difference $d_i = p_i - q$ from the query point $q$ as
+\[
+w_i = \exp\left(-\frac{\|d_i\|^2}{h^2}\right), \qquad h = 0.06\,\mathrm{m},
+\]
+which are used later for the distance $I$. The unweighted differences $d_i$ are used to build a covariance matrix:
+\[
+\sum_{i=1}^{N} (d_i - \bar{d})(d_i - \bar{d})^\top
+= \sum_{i=1}^{N} d_i d_i^\top - \frac{1}{N}\Big(\sum_{i=1}^{N} d_i\Big)\Big(\sum_{i=1}^{N} d_i\Big)^\top
+\]
+We then apply PCA to the covariance matrix and use the eigenvector with the smallest eigenvalue as the surface normal at the target point.
+\[
+I = \frac{\sum_{i} w_i \, \vec{n} \cdot (q - p_i)}{\sum_{i} w_i}, \qquad q' = q - I\,\vec{n},
+\]
+where $q$ is the query point, $p_i$ its neighbors, $\vec{n}$ the normal, $I$ the distance from $q$ to the surface along the normal $\vec{n}$, and $q'$ the target point returned in the correspondence.
+
+\paragraph{Pose update}
+
+
