@@ -25,7 +25,7 @@ from figures_3d import SAMPLES_STAGES, cloud_camera  # noqa: E402
 from kitti import load_poses, load_run  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
 from PIL import Image  # noqa: E402  (installed with matplotlib)
-from render import look_at, project, render  # noqa: E402
+from render import Camera, look_at, project, render  # noqa: E402
 from scans import aggregate  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -320,6 +320,35 @@ def map_detail(seq, number, frame, azim, elev, dist, radius=45.0):
     save_image(image, f"map_{seq}_detail_{number}.png", TEXT_WIDTH)
 
 
+# The paper's Figure 6 seen from our map: the frames mapped, and the camera fitted to the paper's image
+# (eye in world metres, yaw and pitch in degrees). 00 maps only its first pass of the corner, because the
+# second pass sits 2-3 m higher in our poses and would show every object twice.
+PAPER_VIEWS = {"00": (range(600, 900), (384.89, 1.91, 16.05), 116.31, -19.31),
+               "06": (None, (118.16, 33.19, 18.53), 209.93, -15.14)}
+
+
+def paper_view(seq):
+    """Our render alone, and next to the paper's image, at twice the paper image's size."""
+    frames, eye, yaw, pitch = PAPER_VIEWS[seq]
+    poses = load_poses(os.path.join(ROOT, "kitti-results", "improved", "final", f"{seq}.txt"))
+    eye = np.array(eye)
+    if frames is None:
+        frames = np.flatnonzero(np.linalg.norm(poses[:, :2, 3] - eye[:2], axis=1) < 160)
+    points, _ = aggregate(sequence_dir(seq), poses, frames, 0.05, 40.0, 3.0)
+    yaw, pitch = np.radians(yaw), np.radians(pitch)
+    forward = np.array([np.cos(pitch) * np.cos(yaw), np.cos(pitch) * np.sin(yaw), np.sin(pitch)])
+    right = np.cross(forward, [0.0, 0.0, 1.0])
+    right /= np.linalg.norm(right)
+    paper = Image.open(os.path.join(ROOT, "report", "figures_original_paper", f"kitti_sequence_{int(seq)}.jpg"))
+    width, height = 2 * paper.width, 2 * paper.height
+    image = render(points, np.full((len(points), 3), 0.97), Camera(eye, forward, right, np.cross(right, forward)),
+                   0.05, width, height)
+    save_image(image, f"paper_view_{seq}.png", TEXT_WIDTH)
+    paper = np.asarray(paper.convert("RGB").resize((width, height), Image.Resampling.LANCZOS)) / 255
+    gap = np.ones((height, width // 50, 3))
+    save_image(np.hstack([paper, gap, np.clip(image, 0, 1)]), f"paper_view_{seq}_side.png", TEXT_WIDTH)
+
+
 FIGURES = {
     "trajectories": lambda ctx: trajectories(ctx["t_err"], ctx["paper"]),
     "errors": lambda ctx: kitti_errors(),
@@ -327,6 +356,7 @@ FIGURES = {
     "timing": lambda ctx: timing(),
     "method": lambda ctx: method(ctx["slam"]),
     "maps": lambda ctx: [map_overview(seq) for seq in DETAILS],
+    "paper_views": lambda ctx: [paper_view(seq) for seq in PAPER_VIEWS],
     "details": lambda ctx: [map_detail(seq, i, *view) for seq in DETAILS for i, view in enumerate(DETAILS[seq], 1)],
 }
 
