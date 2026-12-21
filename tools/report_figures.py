@@ -3,7 +3,7 @@
 
     python3 tools/report_figures.py [--only NAME ...]
 
-Reads our KITTI 00-10 run (kitti-results/9eb89af/: poses and per-stage times), the paper's Table I
+Reads our KITTI 00-10 run (kitti-results/basic/: poses and per-stage times), the paper's Table I
 (kitti-results/table1.csv), and the scans and ground truth in data/kitti/<seq>/. The method figures
 rerun the first frames of sequence 00 with build/Release/slam --samples, so build it first. Plots
 are vector PDF; renders are PNG, sized for the 5.8 in text width of the report at 300 dpi or more.
@@ -29,7 +29,7 @@ from render import look_at, project, render  # noqa: E402
 from scans import aggregate  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RUN = os.path.join(ROOT, "kitti-results", "9eb89af")
+RUN = os.path.join(ROOT, "kitti-results", "basic")
 OUT = os.path.join(ROOT, "report", "figures")
 SEQS = [f"{i:02d}" for i in range(11)]
 TEXT_WIDTH = 5.8  # inches, the report's text width; full-width figures are drawn at this size

@@ -1,2 +1,26 @@
-\subsection{Differences Original Paper}
+\subsection{Differences from the Original Paper}
 \label{sec:diff-og}
+
+\subsubsection{10-point neighbourhood for normals}
+
+The paper sizes the neighbourhood of each point by the lowest entropy. Comparing this method with using the 10 nearest points showed little change in drift, while adding a disproportionate amount of code complexity and about 73\,ms of running time per frame. Hence we opted for the 10-point neighbourhood.
+
+\subsubsection{Voxel grid between scans}
+
+The paper's implementation rebuilds a k-d tree of the map at every scan, which the authors claim takes 1\,s of the 1.25\,s of processing per scan. Following the paper's suggestion of maintaining the same data structure between scans, we used a voxel grid such that new points can be added and old points removed without rebuilding any data structure (see the sliding-window map in Section~\ref{sec:Algorithm}). We did not measure any difference with the k-d tree implementation.
+
+\subsubsection{Wider radius for the first frame}
+
+Since no velocity exists for the first frame, the guessed pose will usually be a very poor guess, and the paper did not explain how to resolve this issue. We measured less drift when matching frame 1 with a larger radius ($r = 1.0$\,m) before continuing with the default ($r = 0.2$\,m): 1.46\,\% instead of 1.56\,\% on the first 200 frames of sequence 00.
+
+\subsubsection{Vertical angle correction of $0.18^\circ$}
+
+The paper mentions that KITTI's laser beams point slightly lower than its calibration posits, and that therefore the beams must be pitched upwards by $0.22^\circ$. We found that $0.18^\circ$ works better for our implementation (translation 0.622\,\% to 0.582\,\%; rotation 0.0021 to 0.0018\,$^\circ$/m). The reason for this difference is uncertain, but other papers have used different values as well, which suggests that the exact value may be a function of the SLAM implementation.
+
+\subsubsection{Heading drift removed after the run}
+
+We found that our heading drifts over time by about $-0.001^\circ$ per meter. We use a post-processing step to adjust for this, which drops the rotation error from 0.0018 to 0.0014\,$^\circ$/m. However, the translation drift worsens due to another bias.
+
+\subsubsection{Crab-walking removed after the run}
+
+In our results on straight roads, the car would move leftwards over time at a constant $0.23$--$0.34^\circ$ from its forward axis (the crab angle). This was partly cancelled by the heading drift, and its removal worsened the translation drift (0.582\,\% to 0.602\,\%). An additional post-processing step rotates every step back to correct for the crab angle, lowering the drift to 0.523\,\%.
