@@ -12,10 +12,13 @@
 \begin{verbatim}
 bash run.sh
 \end{verbatim}
-This builds the code, downloads KITTI sequence 04, runs the SLAM and prints its drift. To run other sequences:
+This builds the code, downloads all 271 scans of KITTI sequence 04 into \texttt{data/}, runs IMLS-SLAM on them and evaluates the result. The estimated poses are written to \texttt{results/poses/} and the drift to \texttt{results/metrics.csv}.
+
+        Other sequences and lengths are chosen with \texttt{SEQUENCES} and \texttt{FRAMES}. For example,
 \begin{verbatim}
-SEQUENCES="00 05" bash run.sh
+SEQUENCES="00 05" FRAMES=200 bash run.sh
 \end{verbatim}
+runs the first 200 frames of sequences 00 and 05. Without \texttt{FRAMES}, whole sequences are run. Only whole sequences match the Results table.
 
         \item[Random seeds.] No random number generation, thus no seeds.
 
