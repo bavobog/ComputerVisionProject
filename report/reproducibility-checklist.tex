@@ -1,26 +1,26 @@
 \section{Reproducibility Checklist}
-\label{sec:reproducibilty}
+\label{sec:reproducibility}
 
 \begin{description}
         \item[Code.] The source of \texttt{slam} is in \texttt{code/} (C++17) and builds with \texttt{CMakeLists.txt}, and the Python tools for post-processing and scoring are in \texttt{tools/}. \texttt{README.md} provides a code map for each section of the paper.
 
         \item[Data.] \texttt{tools/fetch\_kitti.py} downloads the KITTI data into \texttt{data/kitti/}. \texttt{data/README-data.txt} documents instructions and additional information.
 
-        \item[Environment.] \texttt{requirements.txt} lists numpy and matplotlib, and the build needs CMake 3.17 or later and a C++17 compiler with OpenMP. CMake installs Eigen 3.4.0 in case it is not installed.
+        \item[Environment.] \texttt{requirements.txt} lists numpy and matplotlib, and the build needs CMake 3.17 or later and a C++17 compiler with OpenMP. CMake installs Eigen 3.4.0 if it is not installed.
 
-        \item[Run instructions.] From the repository root, run
+        \item[Run instructions.] The script may be run as:
 \begin{verbatim}
 bash run.sh
 \end{verbatim}
-This builds the code, downloads KITTI sequence 04 into \texttt{data/}, runs IMLS-SLAM on it and evaluates the result. The estimated poses are written to \texttt{results/poses/} and the drift to \texttt{results/metrics.csv}.
+The script will build the code, download KITTI sequence 04, run the algorithm, and evaluate the result. The poses are written to \texttt{results/poses/} and the drift to \texttt{results/metrics.csv}.
 
-        Other sequences and lengths are chosen with \texttt{SEQUENCES} and \texttt{FRAMES}. For example,
+        Other sequences and lengths can be set using \texttt{SEQUENCES} and \texttt{FRAMES}. For example,
 \begin{verbatim}
 SEQUENCES="00 05" FRAMES=200 bash run.sh
 \end{verbatim}
-runs the first 200 frames of sequences 00 and 05. Without \texttt{FRAMES}, whole sequences are run. Only whole sequences match the Results table.
+runs the first 200 frames of sequences 00 and 05. Leaving out \texttt{FRAMES}, the whole sequence will be run.
 
         \item[Random seeds.] No random number generation, thus no seeds.
 
-        \item[Expected outputs.] The expected results are the Improved columns of the Results table in \texttt{README.md}.
+        \item[Expected outputs.] The expected results for the full runs of sequences 00--10 are the Improved columns of the Results table in \texttt{README.md}.
 \end{description}
