@@ -1,2 +1,7 @@
 \subsection{Data Acquisition}
 \label{sec:data-acc}
+The data used for the project is provided by the KITTI odometry benchmark \cite{linkKITTI} which is also used in the original paper. The dataset contains multiple sequences each of them containing point cloud scans obtained with a Velodyne LiDAR sensor. For Sequences 00 to 10 ground truth poses are provided.
+
+Because of the large size of the dataset, a Python script is provided to download only the required data. The script uses HTTP range requests to obtain individual files from the official KITTI ZIP archives. The desired sequence and range of the scans within the sequence can be specified. The corresponding calibration parameters and, if available,  ground truth poses are also downloaded. Detailed instructions can be found in the README-data.txt file.
+
+Each scan is stored as a binary file with 4 floating-point values for each point in the scan. The first 3 values are the coordinates of the points and the last one is the reflectance value. A KITTI loader function is used to read the binary files and store the data directly into a point cloud structure without using an intermediate buffer. To avoid unnecessary memory allocations, the allocated memory is reused between scans.

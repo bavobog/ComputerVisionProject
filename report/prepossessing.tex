@@ -6,7 +6,112 @@ This section will explain the preprossesing of the data before it is passed to t
 
 Because we are working exclusively with KITTY-scans, which are de-skewed using external odometry, no compensation for Egomotion~\footnote{its egomotion, defined as the movement of the vehicle during the acquisition time of a scan} was necessary. The KITTY-scans are treated as rigid and instantaneous point clouds on which the rest of our preprossesing will be executed. This is analogous to the paper, which also omitted the de-skewing when using KITTY data.
 
-// subsections about ground removal/ dynamic object removal 
+\subsubsection{Ground detection}
+The removal of the small objects is implemented with 3 steps: first the ground points are detected then the non-ground points are clustered and then finally the clusters that are considered to be small objects are removed from the point cloud.
+
+
+For the detection of the ground points the voxel growing algorithm of \cite{} is used. For each point in the point cloud of the current scan, the 50 nearest neighbours are found using a k-d tree that is provided by the nanoflann library.
+With these 50 neighbours the weighted covariance matrix is constructed and diagonalized to estimate the normal of the fitted plane. For this the weighted barycenter is calculated first which represents the weighted average position of the points:
+
+\begin{equation}
+	b_w  = \frac{\sum_{i=1}^{N} \omega_i*p_i }{\sum_{i=1}^{N} \omega_i}
+	\label{weighted barycenter}
+\end{equation}
+
+With $p_i$ being the position of neighbour i $\omega_i$ the weight of the neighbour and $N = 50$.
+The weights are based on the distance of the neighbours to the point as follows:
+
+\begin{equation}
+	\omega_i = e^{-2*\frac{r_i^2}{r^2}}
+	\label{weights}
+\end{equation}
+
+Where $r$ is the radius of the neighborhood so this corresponds to the distance of the furthest neighbour and $r_i$ the distance of neighbour $i$ to the point. This gives neighbours closer to the point a larger influence on the estimated normal.
+
+
+The weighted covariance matrix can then be calculated again using the weights as defined in \ref{weights}:
+
+\begin{equation}
+	C_w  = \sum_{i=1}^{N} \omega_i*(p_i - b_w)(p_i-b_w)^t
+	\label{weighted covariance}
+\end{equation}
+
+This weighted covariance is then diagonalized. The eigenvector corresponding to the smallest eigenvalue then represents the direction with the least variance of the position of the points and can thus be used as an estimation for the normal vector of the fitted plane to which the point and its neighbours belong.
+
+Once this is done for all the points in the point cloud, the normal estimation is done again in the same way. But this time only neighbours that satisfy the following inequality are used:
+
+\begin{equation}
+	|\boldsymbol{n_p}\cdot\boldsymbol{n_i}| > \cos(\alpha)
+	\label{neighbour filter}
+\end{equation}
+
+Where $\boldsymbol{n_p}$ is the previously estimated normal of the point and $\boldsymbol{n_i}$ the estimated normal of neighbour $i$. This is done because this gives a better result for the estimated normal when the considered point is close to an intersection of two planes. $\alpha$ is set here to $30^\circ$ as recommended in \cite{}.
+
+Then the planarity score for each point is calculated. The higher this score is for a point the more likely it belongs to a large flat surface. 
+
+To do this again a point and its 50 neighbours are considered. The neighbours are again filtered by \ref{neighbour filter} but this time the filtered estimated normals are considered. Then again a plane is fitted for these points but this time unweighted so:
+
+\begin{equation}
+	b  = \frac{1}{N'}\sum_{i=1}^{N'} p_i 
+	\label{barrycenter}
+\end{equation}
+
+and:
+
+\begin{equation}
+	C  = \sum_{i=1}^{N'} (p_i - b)(p_i-b)^t
+	\label{covariance}
+\end{equation}
+
+With $N'$ being the number of neighbours that satisfy \ref{neighbour filter}.
+
+For each of the neighbours that satisfies the inequality it's distance to the fitted plane is considered. All the neighbours whose distance is smaller than a distance threshold $\gamma$ that is here set to $0.05m$ are counted and the planarity score $s$ is then:
+
+\begin{equation}
+	s = \frac{N_\gamma}{\rho}
+\end{equation}
+
+With $N_\gamma$ the amount of neighbours whose distance is smaller then $\gamma$ and $\rho$ the density of points:
+
+\begin{equation}
+	\rho = \frac{N}{\pi r^2}
+\end{equation}
+
+Again $N = 50$ and $r$ the distance of the furthest neighbour to the considered point.
+
+Once this is done for all points the voxel growing can begin. First, the point cloud is divided into a voxel grid with a voxel side length of 2m . 
+
+A seed is then selected to start the voxel growing. This seed is the point with the highest planarity score that satisfies the seed selection criteria. These criteria are such that the seed is most likely a ground point. Namely its vertical coordinate must lie between $-3m$ and $-1.3$ and the absolute value of the vertical component of the normal must be at least $0.98$.
+This normal is the unweighted normal from \ref{barrycenter} and \ref{covariance} estimated in the planarity score calculation.
+
+Once a seed is found, all the points belonging to its voxel are checked to see if they are ground points. A point is a ground point if it's distance to the ground plane is smaller than $0.15m$ and if its filtered normal satisies the inequalitiy from \ref{neighbour filter} with respect to the gorund plane normal. The initial ground plane is the plane fitted during the planarity score calculation of the seed. Once all points of the voxel are checked the ground plane is refitted using the accepted points
+
+This is then repeated for the 26 neighbouring voxels. If one of the neighbouring voxels has at least one point that can be considered a ground point, the ground plane is again refitted and its neighbouring voxels are also checked. Which is why this technique is called voxel growing.
+
+Once the region can no longer grow, all the accepted points are flagged as ground points provided that the region contains at least 100 points that can be considered as ground points and the fitted plane is sufficiently horizontal.
+
+Because the ground points are not necessarily all connected, new seeds are selected and the process is repeated until there are no more seed candidates.
+
+\subsubsection{Small object removal}
+The points that are not flagged as ground points are then clustered. This clustering is based on the distance between the points. Two points are considered to be connected if the distance between them is smaller than $0.5m$. 
+
+Finally, the dimensions of the bounding box of the clusters is calculated and a threshold is applied. Clusters whose  bounding box size is smaller than these thresholds are considered as small objects and their points are removed from the point cloud. The thresholds are shown in table \ref{cluster thresholds}
+
+\begin{table}[htbp]
+	\centering
+	\begin{tabular}{c|c}
+		\textbf{Dimension} & \textbf{Threshold} \\
+		\hline
+		$x$ & 14 m \\
+		$y$ & 14 m \\
+		$z$ & 4 m
+	\end{tabular}
+	\caption{Bounding box thresholds for small object removal}
+	\label{cluster thresholds}
+\end{table}
+
+To improve the computational efficiency, memory is reused as much as possible for the different scans to avoid having to allocate memory for each scan repeatedly. Also, OpenMP is used to parallelize several steps of the small object removal rather than processing every point sequentially. This parallelisation is applied to the nearest neighbour search, the normal estimation, the filtered normal estimation, the planarity score calculation and the clustering of the non-ground points.
+
 
 
 \subsubsection{Normals and planarity}
